@@ -19,8 +19,8 @@ input::placeholder { color: #d3d4d7 }
 .hero a:focus-visible { outline: 2px solid white; box-shadow: 0 0 0 6px #17191e }
 #catalog { width: min(90%,1500px); margin: auto }
 nav { gap: 3vw; border-bottom: 1px solid #ddd; overflow-x: auto }
-nav button { white-space: nowrap; padding: 20px 0 16px; border-bottom: 3px solid transparent }
-nav button[aria-pressed=true], nav button:hover { border-color: #f66a09 }
+nav a { white-space: nowrap; padding: 20px 0 16px; border-bottom: 3px solid transparent }
+nav a[aria-current], nav a:hover { border-color: #f66a09 }
 h2 { font-size: clamp(26px,2.4vw,44px); margin: 30px 0 20px; letter-spacing: -.04em }
 .grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1.6vw }
 .photo { display: block; position: relative; aspect-ratio: 1; width: 100%; border-radius: 6px; background: #f3f4f4 }
@@ -49,3 +49,31 @@ footer { color: #62656a; padding: 36px 0; font-size: 13px }
 article small { display:block; margin-top:14px; color:#64696e }
 article h3 { margin-top:5px }
 #catalog p button { text-decoration:underline }
+.open { font-weight: bold; padding: 8px 0 }
+header { gap: 2.5vw }
+nav { gap: 22px; font-size: 15px }
+nav a:last-child { color: #b94500 }
+dialog { width: min(390px, 94vw); max-height: 100dvh; height: 100dvh; margin: 0; border: 0; padding: 0 }
+dialog::backdrop { background: #10151b80 }
+body:has(dialog[open]) { overflow: hidden }
+.drawer { padding: 0 24px 24px }
+.drawer > div:first-child { position: sticky; top: 0; background: white; display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid #ddd }
+.drawer button { font-size:30px }
+.drawer a { display:block; font-weight:bold; padding:11px 0 }
+.nested a { font-weight:400; padding:8px 16px; color:#454950 }
+.drawer a:hover, .drawer a[aria-current], .crumbs a, footer a:hover, #catalog p a { color:#b94500 }
+.crumbs { margin-top:22px; font-size:14px }
+.sub { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:22px }
+.sub a { padding:10px 14px; background:#f2f3f4; border-radius:6px }
+.sub a[aria-current] { background:#202329; color:white }
+.buy { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px }
+.buy button { background:#ff791e; padding:10px 14px; font-weight:bold; border-radius:6px }
+.buy div { display:flex; align-items:center; gap:12px }
+footer a { display:inline-block; margin:8px 18px 8px 0 }
+@media(max-width:760px) {
+  .brand { font-size:18px; gap:4px }
+  .brand svg { width:24px }
+  header { font-size:14px }
+  form { order:1 }
+  nav { font-size:14px }
+}
