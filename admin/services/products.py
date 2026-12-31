@@ -45,6 +45,9 @@ def inventory(item, data):
         variant.position = pos
         variant.stock = option.stock
         variants.append(variant)
+    if item.reserved and (not previous and variants or (not previous and data.stock < item.reserved) or
+                          any(v.reserved and (v not in variants or v.stock < v.reserved) for v in previous.values())):
+        raise HTTPException(409, "Нельзя менять зарезервированные варианты или уменьшать запас ниже резерва")
     item.variants = variants
     item.stock = sum(v.stock for v in variants) if variants else data.stock
 

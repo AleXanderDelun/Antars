@@ -172,3 +172,16 @@ article .favorite { position:absolute; top:8px; right:8px }
   .saved { gap:3px }
   .favorite { width:34px; height:34px }
 }
+.checkout { display:grid; grid-template-columns:1fr 1fr; gap:5%; margin-top:32px; border-top:1px solid #ddd; padding-top:24px }
+.checkout fieldset { border:0; min-width:0; padding:0 }
+.checkout legend { font-weight:800; font-size:24px }
+.checkout label { display:block; font-size:15px; margin-top:16px }
+.checkout input,.checkout select,.checkout textarea { display:block; font:inherit; width:100%; margin-top:6px; background:white;
+  color:#17191e; color-scheme:light; border:1px solid #bec3c8; padding:12px; border-radius:6px }
+.checkout input::placeholder { color:#737984 }
+.checkout aside,.receipt { background:#f4f5f6; padding:24px; border-radius:12px; line-height:1.55; overflow-wrap:anywhere }
+.checkout aside div { border-bottom:1px solid #ddd; padding:12px 0 }
+.checkout button { width:100%; background:#ff791e; padding:15px; border-radius:7px; font-weight:bold }
+.checkout [role=alert] { color:#a83211 }
+.receipt { border-left:5px solid #388346 }
+@media(max-width:760px) { .checkout { grid-template-columns:100%; gap:20px } }

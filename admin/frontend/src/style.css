@@ -76,3 +76,7 @@ input[readonly] { background:#f3f4f1 }
   dialog form { padding:16px }
 }
 textarea { display:block; font:inherit; width:100%; margin-top:5px; padding:12px; resize:vertical; border:1px solid #d6d9d4; border-radius:8px }
+.orders details { max-height:none; border-top:1px solid #ddd; padding:15px 0; overflow-wrap:anywhere }
+.orders section { margin:15px 0 }
+.orders select { max-width:340px }
+.orders summary { line-height:1.7 }

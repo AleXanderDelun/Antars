@@ -1,0 +1,111 @@
+from time import time
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm.exc import StaleDataError
+
+from core.models import Order, Product
+
+NEXT = {
+    "new": ["confirmed", "cancelled"],
+    "confirmed": ["ready", "cancelled"],
+    "ready": ["completed", "cancelled"],
+    "cancelled": [],
+    "completed": [],
+}
+
+
+def conflict(message="Остатки или статус изменились. Обновите страницу."):
+    raise HTTPException(409, message)
+
+
+async def inventory(db, ids):
+    query = select(Product).where(Product.id.in_(ids)).order_by(Product.id).with_for_update()
+    return {p.id: p for p in await db.scalars(query)}
+
+
+def targets(item, key):
+    if not item:
+        conflict()
+    if not item.variants and key is None:
+        return [item]
+    variant = next((v for v in item.variants if v.key == key), None)
+    if not variant:
+        conflict("Вариант недоступен. Обновите страницу.")
+    return [item, variant]
+
+
+async def flush(db):
+    try:
+        await db.flush()
+    except StaleDataError:
+        conflict()
+
+
+async def by_key(db, key):
+    return await db.scalar(select(Order).where(Order.request_key == key))
+
+
+def receipt(order, data):
+    fields = ("customer", "phone", "method", "address", "comment")
+    if any(getattr(order, k) != getattr(data, k) for k in fields) or [
+        {k: line[k] for k in ("product_id", "variant", "quantity", "price")}
+        for line in order.lines
+    ] != [line.model_dump() for line in data.lines]:
+        conflict("Номер запроса уже использован")
+    return {"number": order.id, "total": order.total, "status": order.status}
+
+
+async def place(db, data):
+    existing = await by_key(db, data.request_key)
+    if existing:
+        return receipt(existing, data)
+    # Insert first so SQLite serializes writers before they read stock.
+    order = Order(version=1, **data.model_dump(exclude={"lines"}), lines=[], total=0,
+                  status="new", created=int(time()))
+    db.add(order)
+    await flush(db)
+    items = await inventory(db, {line.product_id for line in data.lines})
+    snapshot = []
+    for line in data.lines:
+        item = items.get(line.product_id)
+        if not item or item.archived or not item.published:
+            conflict("Товар больше не продаётся")
+        if item.selling_price != line.price:
+            conflict("Цена изменилась. Обновите корзину.")
+        rows = targets(item, line.variant)
+        for row in rows:
+            if row.stock - row.reserved < line.quantity:
+                conflict("Недостаточно товара на складе. Обновите корзину.")
+            row.reserved += line.quantity
+        option = rows[-1]
+        snapshot.append(dict(**line.model_dump(), name=item.name, sku=item.sku,
+                             size=getattr(option, "size", ""), height=getattr(option, "height", ""),
+                             color=getattr(option, "color", "")))
+        order.total += item.selling_price * line.quantity
+    order.lines = snapshot
+    await flush(db)
+    return receipt(order, data)
+
+
+async def transition(db, number, status, version):
+    order = await db.get(Order, number, with_for_update=True)
+    if not order:
+        raise HTTPException(404, "Заказ не найден")
+    if order.version != version or status not in NEXT[order.status]:
+        conflict()
+    order.status = status
+    order.version += 1
+    await flush(db)
+    if status in ("completed", "cancelled"):
+        items = await inventory(db, {line["product_id"] for line in order.lines})
+        for line in order.lines:
+            for row in targets(items.get(line["product_id"]), line["variant"]):
+                qty = line["quantity"]
+                if row.reserved < qty or row.stock < row.reserved:
+                    conflict()
+                row.reserved -= qty
+                if status == "completed":
+                    row.stock -= qty
+        await flush(db)
+    return order

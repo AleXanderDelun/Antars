@@ -1,3 +1,4 @@
+import Checkout from './Checkout'
 import { money, Price, Favorite, Heart, useFavorites } from './Shopping'
 import { demos, ProductImage } from './Demo'
 import ProductPage from './ProductPage'
@@ -14,7 +15,7 @@ function label(option) {
 function linesFor(item) {
   if (!item.variants.length) return [{ ...item, line: item.id }]
   return item.variants.map(v => ({
-    ...item, size:v.size, height:v.height, color:v.color, line: item.id + ':' + v.key, option: label(v), stock: v.stock
+    ...item, variant:v.key, size:v.size, height:v.height, color:v.color, line: item.id + ':' + v.key, option: label(v), stock: v.stock
   }))
 }
 
@@ -91,6 +92,21 @@ export default function App() {
   }, [])
   const [audience, setAudience] = useState(0)
   const [query, setQuery] = useState('')
+  const [receipt, setReceipt] = useState(null)
+  function complete(result, purchased) {
+    setReceipt(result)
+    setCart(old => {
+      const next = { ...old }
+      for (const row of purchased) delete next[row.line]
+      return next
+    })
+    fetch('/api/catalog').then(r => r.ok ? r.json() : null).then(result => {
+      if (!result) return
+      if (result.show_demo_products) result.products = [...result.products, ...demos]
+      setData(result)
+    }).catch(() => {})
+    window.scrollTo(0,0)
+  }
   const [cart, setCart] = useState(() => {
     try { return JSON.parse(localStorage.getItem('antars.cart')) || {} }
     catch { return {} }
@@ -125,6 +141,7 @@ export default function App() {
   const item = detail && products.find(p => String(p.id) === productId)
   const home = !detail && !searching && key === 'home'
   function change(v, delta) {
+    setReceipt(null)
     setCart(old => ({ ...old, [v.line]: Math.max(0,
       Math.min(v.stock, Math.min(v.stock, old[v.line] || 0) + delta)) }))
   }
@@ -201,19 +218,24 @@ export default function App() {
         </div>
         {!searching && subs?.length > 0 && <div className="sub">{subs.map(link)}</div>}
         {!searching && info[key] ? <p>{info[key]}</p> : <>
+          {basket && receipt && <div className="receipt" role="status">
+            <h2>Заказ №{receipt.number} принят</h2>
+            <p>За товары {money(receipt.total)}. Менеджер свяжется с вами для подтверждения.</p>
+            <a href="#home">Продолжить покупки →</a>
+          </div>}
           <div className="grid">{visible.map(p => <ProductCard key={basket ? 'cart-' + p.line : p.id}
             item={p} favorites={favorites} basket={basket} quantity={quantity}
             change={change}/>)}</div>
           {failed && <p>Каталог недоступен. <button onClick={() => location.reload()}>Повторить</button></p>}
           {!failed && !data && <p>Загрузка каталога…</p>}
-          {data && !visible.length && <p>{basket ? 'Корзина пуста.' : !searching && key === 'favorites' && !saved.length ?
+          {data && !(basket && receipt) && !visible.length && <p>{basket ? 'Корзина пуста.' : !searching && key === 'favorites' && !saved.length ?
             'В избранном пока пусто. Нажмите на сердце рядом с товаром.' : 'Подходящих товаров пока нет.'}
             <a href="#home" onClick={navigate}> Все товары</a></p>}
-          {basket && savings > 0 && <p className="savings">Экономия {money(savings)}</p>}
-          {basket && count > 0 && <h3>Итого {money(visible.reduce((sum,p) => sum + quantity(p) * p.price_kopecks, 0))}</h3>}
+          {basket && !visible.some(p => p.column !== undefined) && savings > 0 && <p className="savings">Экономия {money(savings)}</p>}
+          {basket && count > 0 && <Checkout items={visible} quantity={quantity} complete={complete}/>}
         </>}
         </>}
-        <footer>{services.map(link)}<p>Оформление заказа пока недоступно</p></footer>
+        <footer>{services.map(link)}</footer>
       </section>
     </main>
   </>

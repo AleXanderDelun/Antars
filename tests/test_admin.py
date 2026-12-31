@@ -220,3 +220,80 @@ def test_promotion(client):
             assert public["price_kopecks"] == 10005 and public["old_price_kopecks"] is None
     finally:
         store.dependency_overrides.clear()
+
+
+@pytest.fixture
+def buyer(client):
+    from store.main import app as store
+
+    store.dependency_overrides[get_session] = app.dependency_overrides[get_session]
+    try:
+        with TestClient(store) as buyer:
+            yield buyer
+    finally:
+        store.dependency_overrides.clear()
+
+
+def checkout_body(product, qty=1):
+    from uuid import uuid4
+
+    return dict(customer="Тест", phone="+7 000 000 00 00", method="pickup", request_key=uuid4().hex,
+                lines=[dict(product_id=product["id"], quantity=qty, price=product["price_kopecks"],
+                            variant=product["variants"][0]["key"] if product["variants"] else None)])
+
+
+def test_order_lifecycle(client, buyer):
+    assert client.get("/api/orders").status_code == 401
+    login(client)
+    body = {**ITEM, "published": True, "discount_percent": 20,
+            "variants": [{"size": "44", "stock": 2}, {"size": "48", "stock": 3}]}
+    product = client.post("/api/products", json=body).json()
+    public = buyer.get("/api/catalog").json()["products"][0]
+    order = checkout_body(public, 2)
+    assert buyer.post("/api/orders", json={**order, "method": "delivery"}).status_code == 422
+    response = buyer.post("/api/orders", json=order)
+    assert response.status_code == 201 and response.json()["total"] == 2 * 127920
+    assert buyer.post("/api/orders", json=order).json() == response.json()
+    assert buyer.post("/api/orders", json=checkout_body(public)).status_code == 409
+    assert buyer.get("/api/catalog").json()["products"][0]["variants"][0]["stock"] == 0
+    assert client.put(f"/api/products/{product['id']}", json={
+        **body, "version": 2, "variants": []
+    }).status_code == 409
+    rows = client.get("/api/orders").json()
+    assert len(rows) == 1 and "request_key" not in rows[0]
+    path = "/api/orders/" + str(rows[0]["id"])
+    assert client.patch(path, json={"status": "completed", "version": 1}).status_code == 409
+    for version, status in enumerate(["confirmed", "ready", "completed"], 1):
+        assert client.patch(path, json={"status": status, "version": version}).status_code == 200
+    assert client.patch(path, json={"status": "completed", "version": 3}).status_code == 409
+    after = client.get("/api/products").json()[0]
+    assert (after["stock"], after["reserved"], after["variants"][0]["stock"]) == (3, 0, 0)
+
+
+def test_parallel_reservations_and_cancel(client, buyer):
+    from concurrent.futures import ThreadPoolExecutor
+
+    login(client)
+    product = client.post("/api/products", json={**ITEM, "stock": 1, "published": True}).json()
+    def submit(_):
+        return buyer.post("/api/orders", json=checkout_body(product)).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(submit, range(2))) == [201, 409]
+    order = client.get("/api/orders").json()[0]
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 0
+    path = f"/api/orders/{order['id']}"
+    assert client.patch(path, json=dict(status="cancelled", version=1)).status_code == 200
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 1
+
+
+def test_reject_stale_price_and_rollback(client, buyer):
+    login(client)
+    product = client.post("/api/products", json={**ITEM, "published": True}).json()
+    body = checkout_body(product)
+    body["lines"][0]["price"] = 1
+    assert buyer.post("/api/orders", json=body).status_code == 409
+    body = checkout_body(product)
+    body["lines"].append(dict(product_id=991, quantity=1, price=5))
+    assert buyer.post("/api/orders", json=body).status_code == 409
+    assert client.get("/api/products").json()[0]["reserved"] == 0
+    assert client.get("/api/orders").json() == []

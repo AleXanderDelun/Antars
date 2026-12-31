@@ -62,4 +62,5 @@ class ProductView(ProductUpdate):
     model_config = ConfigDict(from_attributes=True)
     id: int
     archived: bool
+    reserved: int
     photos: list[str]

@@ -21,6 +21,7 @@ class Product(IdMixin, Base):
         return (self.price_kopecks * (100 - self.discount_percent) + 50) // 100
 
     stock: Mapped[int]
+    reserved: Mapped[int] = mapped_column(default=0, server_default="0")
     archived: Mapped[bool] = mapped_column(server_default=false(), default=False)
     version: Mapped[int] = mapped_column(server_default="1", default=1)
     __mapper_args__ = {"version_id_col": version}
@@ -53,4 +54,5 @@ class Variant(Base):
     height: Mapped[str] = mapped_column(String(32))
     color: Mapped[str] = mapped_column(String(64))
     stock: Mapped[int]
+    reserved: Mapped[int] = mapped_column(default=0, server_default="0")
     position: Mapped[int]

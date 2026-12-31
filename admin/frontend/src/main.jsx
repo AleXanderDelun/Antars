@@ -1,3 +1,4 @@
+import Orders from './Orders'
 import { PriceFields, kopecks, discounted } from './PriceFields'
 import { Inventory, inventory } from './Inventory'
 import { Sections, Assignment, Gallery } from './Catalog'
@@ -140,15 +141,18 @@ function App() {
       <section>
         <div>
           <button disabled={busy} className={manage || gallery ? 'link' : ''} onClick={() => {
-            setManage(false); setGallery(null); setError('')
+            setManage(false); setGallery(null); setError(''); load()
           }}>Товары</button>
-          <button disabled={busy} className={manage ? '' : 'link'} onClick={() => {
+          <button disabled={busy} className={manage === true ? '' : 'link'} onClick={() => {
             setManage(true); setGallery(null); setError('')
           }}>Категории и профессии</button>
+          <button disabled={busy} className={manage === 'orders' ? '' : 'link'}
+            onClick={() => { setManage('orders'); setGallery(null); setError('') }}>Заказы</button>
         </div>
       </section>
       {!edit && warning}
-      {manage ? <Sections rows={sections} refresh={refresh} request={request} run={run} busy={busy}/> :
+      {manage === 'orders' ? <Orders request={request} run={run} busy={busy} currency={currency}/> :
+        manage ? <Sections rows={sections} refresh={refresh} request={request} run={run} busy={busy}/> :
         gallery ? <Gallery item={items.find(p => p.id === gallery)} run={run} request={request} busy={busy}
           update={item => setItems(prev => prev.map(p => p.id === item.id ? item : p))}/> :
       <><section>
@@ -171,7 +175,7 @@ function App() {
             <tbody>{shown.map(p => <tr key={p.id}>
               <td>{p.name}<br/><small>{p.published && !archive ? 'На витрине' : 'Скрыт'}</small></td><td>{p.sku}</td><td>{p.discount_percent > 0 && <><del>{currency.format(p.price_kopecks / 100)}</del> −{p.discount_percent}%<br/></>}
               {currency.format(discounted(p.price_kopecks, p.discount_percent) / 100)}</td>
-              <td><span className={p.stock ? 'stock' : 'zero'}>{p.stock} шт.</span></td>
+              <td><span className={p.stock ? 'stock' : 'zero'}>{p.stock} шт.</span>{p.reserved > 0 && <small> · резерв {p.reserved}</small>}</td>
               <td>
                 {!archive && <button disabled={busy} className="link" onClick={() => {
                   setError(''); setGallery(p.id)
