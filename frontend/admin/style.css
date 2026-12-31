@@ -1,0 +1,52 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #202620; background: #f3f4f1; font: 16px/1.45 Arial, sans-serif }
+header { background: #202421; color: white }
+.wrap { width: min(1120px, 92%); margin: auto }
+.brand, header .wrap, section { display: flex; align-items: center; gap: 12px }
+.brand { font-weight: 900; letter-spacing: .07em; font-size: 21px }
+header .wrap { height: 74px; gap: 32px }
+header span { color: #c3c6c2; font-size: 14px }
+header button { margin-left: auto }
+section { justify-content: space-between; margin: 44px 0 22px }
+h1, h2 { margin: 0; letter-spacing: -.035em }
+h1 { font-size: clamp(24px, 4vw, 36px) }
+small { color: #70746d; font-size: .6em }
+button, input { font: inherit; border-radius: 8px; padding: 12px 16px }
+button { border: none; background: #ff802e; color: #201b14; font-weight: bold; cursor: pointer; font-size: 15px }
+button:hover { filter: brightness(.94) }
+button:disabled { opacity: .6; cursor: wait }
+.link { background: transparent; color: inherit; font-weight: 500 }
+.link:hover { text-decoration: underline }
+input { display: block; border: 1px solid #d6d9d4; width: 100%; background: white; color: inherit; font-size: 16px }
+:focus-visible { outline: 2px solid #eb7020; outline-offset: 2px }
+article, form { background: white; border-radius: 16px; border: 1px solid #e1e4dc }
+article { padding: 22px }
+article input { max-width: 420px; margin-bottom: 20px }
+.empty { padding: 10vh 0; text-align: center; color: #62685f }
+.empty h2 { color: #222820; margin-bottom: 8px }
+.scroll { overflow: auto }
+table { width: 100%; text-align: left; border-collapse: collapse }
+td, th { padding: 14px; white-space: nowrap; border-bottom: 1px solid #eee }
+td:first-child, td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; min-width: 125px }
+td:first-child { font-weight: bold; width: 37% }
+td:last-child { text-align: right }
+th { background: #f6f7f5; color: #596059; font-size: 14px }
+.stock, .zero { border-radius: 16px; padding: 5px 10px; font-size: 14px }
+.stock { color: #216040; background: #e6f4ea }
+.zero { color: #973c20; background: #fff0e6 }
+.login { display: grid; min-height: 100svh; place-items: center; background: #202421 }
+.login h1 { margin-top: 30px }
+.login button { width: 100%; margin-top: 24px }
+form { padding: clamp(22px, 5vw, 38px); width: min(430px, 92vw) }
+label { display: block; font-size: 14px; margin-top: 16px }
+label input { margin-top: 5px }
+dialog { border: none; border-radius: 16px; padding: 0 }
+dialog::backdrop { background: #10150fd0 }
+form section { margin: 24px 0 0 }
+[role=alert] { color: #a92c16 }
+@media(max-width:600px) {
+  header span { display: none }
+  article { padding: 10px }
+  section { margin-top: 24px }
+  button { padding: 12px 10px }
+}
