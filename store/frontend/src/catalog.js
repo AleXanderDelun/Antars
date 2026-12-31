@@ -1,7 +1,7 @@
 export const banners = [['work', 'Рабочая одежда'], ['military', 'Военная одежда']]
 export const services = [
   ['business', 'Корпоративным клиентам'], ['account', 'Личный кабинет'],
-  ['cart', 'Корзина'], ['help', 'Помощь покупателям']
+  ['favorites', 'Избранное'], ['cart', 'Корзина'], ['help', 'Помощь покупателям']
 ]
 
 export function navigation(categories) {
@@ -13,7 +13,7 @@ export function navigation(categories) {
     routes.set(id, { label, children })
     for (const [key, title] of children) routes.set(key, { label: title, parent: id })
   }
-  const matches = (item, key) => key === 'home' ||
+  const matches = (item, key) => key === 'sale' ? item.discount_percent > 0 : key === 'home' ||
     item.tags.some(tag => key === tag || routes.get(tag)?.parent === key)
   return { sections, routes, groups, matches }
 }

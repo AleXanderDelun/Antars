@@ -44,7 +44,7 @@ export function Sections({ rows, refresh, request, run, busy }) {
 }
 
 export function Assignment({ rows, edit }) {
-  const roots = rows.filter(c => !c.parent)
+  const roots = rows.filter(c => !c.parent && c.key !== "sale")
   return <>
     <label>Для кого<select name="audience" defaultValue={edit.audience || 0}>
       {['Унисекс','Мужчины','Женщины','Дети'].map((name,i) => <option key={i} value={i}>{name}</option>)}

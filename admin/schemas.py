@@ -21,6 +21,7 @@ class ProductInput(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=5000)
     price_kopecks: int = Field(ge=0, le=999_999_999_999)
+    discount_percent: int = Field(default=0, ge=0, le=99)
     stock: int = Field(ge=0, le=999_999_999)
     tags: list[str] = Field(default_factory=list, max_length=100)
     audience: int = Field(default=0, ge=0, le=3)
@@ -30,6 +31,10 @@ class ProductInput(BaseModel):
 
     @model_validator(mode="after")
     def check_options(self):
+        if self.discount_percent:
+            price = (self.price_kopecks * (100 - self.discount_percent) + 50) // 100
+            if not 0 < price < self.price_kopecks:
+                raise ValueError("Проверьте цену со скидкой")
         names = {a.name.casefold() for a in self.attributes}
         if len(names) != len(self.attributes):
             raise ValueError("Повтор названия характеристики")

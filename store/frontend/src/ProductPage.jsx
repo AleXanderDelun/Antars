@@ -1,3 +1,4 @@
+import { Price, Favorite } from './Shopping'
 import { ProductImage } from './Demo'
 import React, { useRef, useState } from 'react'
 
@@ -32,7 +33,7 @@ function Gallery({ item }) {
 
 const fields = [['color','Цвет'], ['size','Размер'], ['height','Рост']]
 
-export default function ProductPage({ item, options, initial, quantity, change, money }) {
+export default function ProductPage({ item, options, initial, quantity, change, favorites }) {
   const [selected, select] = useState(initial)
   const line = options.find(o => o.line === selected) || options.find(o => o.stock) || options[0]
   const count = quantity(line)
@@ -44,7 +45,7 @@ export default function ProductPage({ item, options, initial, quantity, change, 
     <div className="specs">
       <small>Артикул {item.sku}</small>
       <h1>{item.name}</h1>
-      <strong>{money(item.price_kopecks)}</strong>
+      <div className="product-price"><Price item={item}/><Favorite item={item} favorites={favorites}/></div>
       {dimensions.map(([field, title], i) => <fieldset key={field}>
         <legend>{title}</legend>
         {[...new Set(options.map(o => o[field]))].map(value => {

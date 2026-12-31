@@ -20,7 +20,8 @@ async def listing(db: DB):
         "show_demo_products": settings.show_demo_products,
         "categories": await catalog.categories(db),
         "products": [
-            dict(id=p.id, name=p.name, sku=p.sku, description=p.description, price_kopecks=p.price_kopecks, tags=p.tags,
+            dict(id=p.id, name=p.name, sku=p.sku, description=p.description, price_kopecks=p.selling_price, tags=p.tags,
+                 discount_percent=p.discount_percent, old_price_kopecks=p.price_kopecks if p.discount_percent else None,
                  stock=p.stock, audience=p.audience, photos=p.photos, attributes=p.attributes,
                  variants=[dict(key=v.key, size=v.size, height=v.height, color=v.color, stock=v.stock)
                            for v in p.variants])

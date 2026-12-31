@@ -14,6 +14,12 @@ class Product(IdMixin, Base):
     name: Mapped[str] = mapped_column(String(160))
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     price_kopecks: Mapped[int] = mapped_column(BigInteger)
+    discount_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+
+    @property
+    def selling_price(self) -> int:
+        return (self.price_kopecks * (100 - self.discount_percent) + 50) // 100
+
     stock: Mapped[int]
     archived: Mapped[bool] = mapped_column(server_default=false(), default=False)
     version: Mapped[int] = mapped_column(server_default="1", default=1)

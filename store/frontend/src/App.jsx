@@ -1,10 +1,10 @@
+import { money, Price, Favorite, Heart, useFavorites } from './Shopping'
 import { demos, ProductImage } from './Demo'
 import ProductPage from './ProductPage'
 import React, { useEffect, useRef, useState } from 'react'
 import { banners, navigation, services } from './catalog'
 
 const audiences = ['Все', 'Мужчины', 'Женщины']
-const money = value => (value / 100).toLocaleString('ru-RU', {minimumFractionDigits: value % 100 ? 2 : 0}) + ' ₽'
 
 function label(option) {
   return [option.size && 'Размер ' + option.size, option.height && 'Рост ' + option.height,
@@ -18,7 +18,7 @@ function linesFor(item) {
   }))
 }
 
-function ProductCard({ item, basket, quantity, change }) {
+function ProductCard({ item, favorites, basket, quantity, change }) {
   const [picked, setPicked] = useState('')
   const options = linesFor(item)
   const line = basket ? item : options.find(v => v.line === picked) || options.find(v => v.stock) || options[0]
@@ -37,6 +37,7 @@ function ProductCard({ item, basket, quantity, change }) {
         <ProductImage item={item} index={i} size="medium" key={key}
           alt={item.name} hidden={i !== shown} loading="lazy"/>) : 'Фото скоро появится'}
     </a>
+    <Favorite item={item} favorites={favorites}/>
     {total > 1 && <button className="angle" aria-label="Сменить ракурс"
       onClick={() => { setIndex((shown + 1) % total); setHover(false) }}>{shown + 1} / {total} ›</button>}
     <small>{item.column !== undefined && 'Демо · '}{['Унисекс', 'Мужская модель', 'Женская модель', 'Детская модель'][item.audience]}</small>
@@ -54,7 +55,7 @@ function ProductCard({ item, basket, quantity, change }) {
       <summary>Характеристики</summary>
       <dl>{item.attributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.value}</dd></div>)}</dl>
     </details>}
-    <div className="buy"><strong>{money(item.price_kopecks)}</strong>
+    <div className="buy"><Price item={item}/>
       {count ? <div>
         <button aria-label="Уменьшить количество" onClick={() => change(line, -1)}>−</button>
         {count}
@@ -72,6 +73,7 @@ const info = {
 
 export default function App() {
   const menu = useRef(null)
+  const favorites = useFavorites()
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
   const [hash, setKey] = useState(location.hash.slice(1))
@@ -130,13 +132,18 @@ export default function App() {
   const quantity = p => Math.min(p.stock, Math.max(0, Number(cart[p.line]) || 0))
   const lines = products.flatMap(linesFor)
   const count = lines.reduce((sum, p) => sum + quantity(p), 0)
+  const saved = products.filter(p => favorites.ids.has(p.id))
+  const savings = lines.reduce((sum,p) => sum + quantity(p) * ((p.old_price_kopecks ?? p.price_kopecks) - p.price_kopecks), 0)
   const visible = (basket ? lines : products).filter(p => {
     if (basket) return quantity(p) > 0
     if (audience && p.audience && audience !== p.audience) return false
+    if (!searching && key === 'favorites') return favorites.ids.has(p.id)
     if (!searching) return matches(p, key)
     const labels = [...routes.keys()].filter(k => k !== 'home' && matches(p, k)).map(k => routes.get(k).label)
     return [p.name, ...labels].join(' ').toLowerCase().includes(query.trim().toLowerCase())
   })
+
+  if (!searching && key === 'sale') visible.sort((a,b) => b.discount_percent - a.discount_percent)
 
   return <>
     <header>
@@ -150,6 +157,10 @@ export default function App() {
         <input type="search" placeholder="Поиск по товарам" aria-label="Поиск по товарам"
           value={query} onChange={e => { setAudience(0); setQuery(e.target.value) }}/>
       </form>
+      <a href="#favorites" className="saved" aria-label={'Избранное (' + saved.length + ')'}
+        onClick={() => { if (hash === 'favorites') navigate() }}>
+        <Heart active={saved.length > 0}/><span>Избранное</span>{saved.length}
+      </a>
       {link(['cart', 'Корзина (' + count + ')'])}
     </header>
     <dialog ref={menu} aria-label="Каталог" onClick={e => {
@@ -174,7 +185,7 @@ export default function App() {
         {detail ? <>
           <div className="crumbs">{link(sections[0])} / {item?.name || 'Товар'}</div>
           {item ? <ProductPage key={hash} item={item} options={linesFor(item)} initial={initial}
-            quantity={quantity} change={change} money={money}/> :
+            quantity={quantity} change={change} favorites={favorites}/> :
             <p>{failed ? 'Каталог недоступен' : data ? 'Товар недоступен' : 'Загрузка…'}</p>}
         </> : <>
         {!home && !searching && <div className="crumbs">
@@ -191,12 +202,14 @@ export default function App() {
         {!searching && subs?.length > 0 && <div className="sub">{subs.map(link)}</div>}
         {!searching && info[key] ? <p>{info[key]}</p> : <>
           <div className="grid">{visible.map(p => <ProductCard key={basket ? 'cart-' + p.line : p.id}
-            item={p} basket={basket} quantity={quantity}
+            item={p} favorites={favorites} basket={basket} quantity={quantity}
             change={change}/>)}</div>
           {failed && <p>Каталог недоступен. <button onClick={() => location.reload()}>Повторить</button></p>}
           {!failed && !data && <p>Загрузка каталога…</p>}
-          {data && !visible.length && <p>{basket ? 'Корзина пуста.' : 'В этом разделе пока нет товаров.'}
+          {data && !visible.length && <p>{basket ? 'Корзина пуста.' : !searching && key === 'favorites' && !saved.length ?
+            'В избранном пока пусто. Нажмите на сердце рядом с товаром.' : 'Подходящих товаров пока нет.'}
             <a href="#home" onClick={navigate}> Все товары</a></p>}
+          {basket && savings > 0 && <p className="savings">Экономия {money(savings)}</p>}
           {basket && count > 0 && <h3>Итого {money(visible.reduce((sum,p) => sum + quantity(p) * p.price_kopecks, 0))}</h3>}
         </>}
         </>}

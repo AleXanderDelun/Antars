@@ -1,3 +1,4 @@
+import { PriceFields, kopecks, discounted } from './PriceFields'
 import { Inventory, inventory } from './Inventory'
 import { Sections, Assignment, Gallery } from './Catalog'
 import React, { useEffect, useRef, useState } from 'react'
@@ -99,9 +100,9 @@ function App() {
     event.preventDefault()
     const form = new FormData(event.target)
     const { sku, name, price, stock } = Object.fromEntries(form)
-    const [rubles, cents = ''] = price.replace(',', '.').split('.')
+    const discount_percent = Number(form.get('discount'))
     const body = { sku, name, description: form.get('description'), tags: form.getAll('tags'), published: form.has('published'),
-      audience: Number(form.get('audience')), price_kopecks: Number(rubles + cents.padEnd(2, '0')), stock: Number(stock) }
+      audience: Number(form.get('audience')), price_kopecks: kopecks(price), discount_percent, stock: Number(stock) }
     run(async () => {
       Object.assign(body, inventory(form))
       const item = edit.id
@@ -168,7 +169,8 @@ function App() {
           </div> : <div className="scroll"><table>
             <thead><tr><th>Название</th><th>Артикул</th><th>Цена</th><th>Остаток</th><th/></tr></thead>
             <tbody>{shown.map(p => <tr key={p.id}>
-              <td>{p.name}<br/><small>{p.published && !archive ? 'На витрине' : 'Скрыт'}</small></td><td>{p.sku}</td><td>{currency.format(p.price_kopecks / 100)}</td>
+              <td>{p.name}<br/><small>{p.published && !archive ? 'На витрине' : 'Скрыт'}</small></td><td>{p.sku}</td><td>{p.discount_percent > 0 && <><del>{currency.format(p.price_kopecks / 100)}</del> −{p.discount_percent}%<br/></>}
+              {currency.format(discounted(p.price_kopecks, p.discount_percent) / 100)}</td>
               <td><span className={p.stock ? 'stock' : 'zero'}>{p.stock} шт.</span></td>
               <td>
                 {!archive && <button disabled={busy} className="link" onClick={() => {
@@ -192,8 +194,7 @@ function App() {
         <label>Название<input name="name" autoFocus defaultValue={edit.name} required maxLength={160}/></label>
         <label>Артикул<input name="sku" defaultValue={edit.sku} required maxLength={64}/></label>
         <label>Описание товара<textarea name="description" rows={4} maxLength={5000} defaultValue={edit.description || ''}/></label>
-        <label>Цена, ₽<input name="price" inputMode="decimal" pattern="[0-9]{1,10}([.,][0-9]{1,2})?"
-          defaultValue={edit.id ? (edit.price_kopecks / 100).toFixed(2) : ''} required/></label>
+        <PriceFields edit={edit} currency={currency}/>
         <Inventory edit={edit}/>
         <Assignment rows={sections} edit={edit}/>
         {warning}

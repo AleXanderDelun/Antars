@@ -196,3 +196,27 @@ def test_variants(client):
     assert client.get(path).json()["variants"] == updated["variants"]
     result = client.put(path, json={**body, "variants": [], "version": 2, "stock": 7}).json()
     assert result["stock"] == 7 and result["variants"] == []
+
+
+def test_promotion(client):
+    from store.main import app as store
+
+    login(client)
+    store.dependency_overrides[get_session] = app.dependency_overrides[get_session]
+    try:
+        with TestClient(store) as buyer:
+            body = {**ITEM, "price_kopecks": 10005, "discount_percent": 10, "published": True}
+            for invalid in (-1, 100, 1.5):
+                assert client.post("/api/products", json={**body, "discount_percent": invalid}).status_code == 422
+            item = client.post("/api/products", json=body).json()
+            assert item["price_kopecks"] == 10005
+            public = buyer.get("/api/catalog").json()["products"][0]
+            assert public["price_kopecks"] == 9005
+            assert public["old_price_kopecks"] == 10005
+            assert client.put(f"/api/products/{item['id']}", json={
+                **body, "version": item["version"], "discount_percent": 0
+            }).status_code == 200
+            public = buyer.get("/api/catalog").json()["products"][0]
+            assert public["price_kopecks"] == 10005 and public["old_price_kopecks"] is None
+    finally:
+        store.dependency_overrides.clear()

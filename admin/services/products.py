@@ -77,6 +77,10 @@ async def update(db: AsyncSession, item_id: int, data: ProductUpdate):
     if "description" in data.model_fields_set:
         item.description = data.description
     item.price_kopecks = data.price_kopecks
+    if "discount_percent" in data.model_fields_set:
+        item.discount_percent = data.discount_percent
+    elif item.discount_percent and not 0 < item.selling_price < item.price_kopecks:
+        raise HTTPException(422, "Проверьте цену со скидкой")
     return await persist(db, item)
 
 

@@ -11,9 +11,11 @@ export const demos = examples.map(([name,price,audience,tags,sizes,color],column
   const variants = sizes.map((size,i) => ({
     key: String(i), size, height: '', color, stock: 3 - i
   }))
+  const discount = [20, 0, 0, 15][column]
   return {
     id: 'demo-' + column, column, name, sku: 'DEMO-00' + (column+1),
-    price_kopecks: price * 100, audience, tags: [...tags,'featured'],
+    price_kopecks: price * (100 - discount), discount_percent: discount,
+    old_price_kopecks: discount ? price * 100 : null, audience, tags: [...tags,'featured'],
     stock: variants.reduce((n, v) => n + v.stock, 0),
     photos: ['front','back'], attributes: [], variants,
     description: 'Демонстрационная модель. Цена, размеры и остатки указаны для примера.'
