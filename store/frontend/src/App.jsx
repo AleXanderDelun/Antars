@@ -1,3 +1,4 @@
+import { demos, ProductImage } from './Demo'
 import ProductPage from './ProductPage'
 import React, { useEffect, useRef, useState } from 'react'
 import { banners, navigation, services } from './catalog'
@@ -33,12 +34,12 @@ function ProductCard({ item, basket, quantity, change }) {
       onPointerLeave={e => { setHover(false); if (e.pointerType === 'mouse') setIndex(0) }}
       >
       {total ? item.photos.map((key, i) =>
-        <img key={key} src={'/api/catalog/' + item.id + '/' + key + '/medium'}
+        <ProductImage item={item} index={i} size="medium" key={key}
           alt={item.name} hidden={i !== shown} loading="lazy"/>) : 'Фото скоро появится'}
     </a>
     {total > 1 && <button className="angle" aria-label="Сменить ракурс"
       onClick={() => { setIndex((shown + 1) % total); setHover(false) }}>{shown + 1} / {total} ›</button>}
-    <small>{['Унисекс', 'Мужская модель', 'Женская модель', 'Детская модель'][item.audience]}</small>
+    <small>{item.column !== undefined && 'Демо · '}{['Унисекс', 'Мужская модель', 'Женская модель', 'Детская модель'][item.audience]}</small>
     <h3><a href={href}>{item.name}</a></h3>
     {basket && line.option && <p className="chosen">{line.option}</p>}
     {!basket && item.variants.length > 0 && <label className="variant">Вариант
@@ -81,7 +82,10 @@ export default function App() {
     fetch('/api/catalog').then(response => {
       if (!response.ok) throw Error()
       return response.json()
-    }).then(setData).catch(() => setFailed(true))
+    }).then(result => {
+      if (result.show_demo_products) result.products = [...result.products, ...demos]
+      setData(result)
+    }).catch(() => setFailed(true))
   }, [])
   const [audience, setAudience] = useState(0)
   const [query, setQuery] = useState('')

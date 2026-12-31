@@ -1,3 +1,4 @@
+import { ProductImage } from './Demo'
 import React, { useRef, useState } from 'react'
 
 function Gallery({ item }) {
@@ -5,22 +6,21 @@ function Gallery({ item }) {
   const zoom = useRef(null)
   const total = item.photos.length
   if (!total) return <div className="main-photo">Фото скоро появится</div>
-  const src = (n, size) => '/api/catalog/' + item.id + '/' + item.photos[n] + '/' + size
   const move = step => setIndex(n => (n + step + total) % total)
   return <div className="gallery" onKeyDown={e => {
     if (e.key === 'ArrowLeft') move(-1)
     if (e.key === 'ArrowRight') move(1)
   }}>
     <button className="main-photo" aria-label="Увеличить фотографию" onClick={() => zoom.current.showModal()}>
-      <img src={src(index, 'large')} alt={item.name}/><span>＋</span>
+      <ProductImage item={item} index={index} size="large" alt={item.name}/><span>＋</span>
     </button>
     {total > 1 && <div className="photos">{item.photos.map((key,i) =>
       <button key={key} aria-label={'Фото ' + (i+1)} aria-pressed={i === index} onClick={() => setIndex(i)}>
-        <img src={src(i, 'thumbnail')} alt=""/>
+        <ProductImage item={item} index={i} size="thumbnail" alt=""/>
       </button>)}</div>}
     <dialog className="zoom" ref={zoom} aria-label="Просмотр фотографий">
       <button className="close" aria-label="Закрыть фото" onClick={() => zoom.current.close()}>×</button>
-      <img src={src(index, 'large')} alt={item.name}/>
+      <ProductImage item={item} index={index} size="large" alt={item.name}/>
       {total > 1 && <div>
         <button aria-label="Предыдущее фото" onClick={() => move(-1)}>←</button>
         {index+1} / {total}

@@ -147,3 +147,7 @@ dialog.zoom img { max-width:86vw; max-height:75dvh; display:block; margin:auto }
 @media(max-width:760px) {
   nav a { font-size:clamp(10px,2.9vw,14px); padding-inline:0 }
 }
+.demo-image { background: url(/demo/views.webp) no-repeat; background-size:400% 200%; mix-blend-mode:multiply; aspect-ratio:1 }
+.photo .demo-image, .main-photo .demo-image { position:absolute; inset:6%; width:88% }
+.photos .demo-image { width:100% }
+.zoom .demo-image { width:min(84vw,74dvh,850px) }

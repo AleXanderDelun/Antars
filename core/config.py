@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     database_url: SecretStr = SecretStr(f"sqlite+aiosqlite:///{ROOT / 'antars.db'}")
     media_root: Path = ROOT / "media"
+    show_demo_products: bool = True
     admin_session_seconds: int = Field(default=28800, ge=60, le=86400)
 
 

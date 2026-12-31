@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.crud import catalog, products
 from core.database import get_session
+from core.config import settings
 from core.media import photo_path
 
 router = APIRouter(prefix="/catalog")
@@ -16,6 +17,7 @@ DB = Annotated[AsyncSession, Depends(get_session)]
 @router.get("")
 async def listing(db: DB):
     return {
+        "show_demo_products": settings.show_demo_products,
         "categories": await catalog.categories(db),
         "products": [
             dict(id=p.id, name=p.name, sku=p.sku, description=p.description, price_kopecks=p.price_kopecks, tags=p.tags,
