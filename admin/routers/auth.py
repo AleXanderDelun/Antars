@@ -1,7 +1,6 @@
 import asyncio
 import secrets
 from collections import deque
-from getpass import getpass
 from time import monotonic
 
 from argon2 import PasswordHasher
@@ -11,29 +10,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import Session, engine, get_session
+from core.database import get_session
 from core.models import Administrator
 
 router = APIRouter()
 hasher = PasswordHasher()
 sessions: dict[str, float] = {}
 attempts: deque[float] = deque()
-
-
-async def setup():
-    try:
-        async with Session() as db:
-            if await db.get(Administrator, 1):
-                return
-            password = getpass("Задайте пароль администратора (12–128 символов): ")
-            if not 12 <= len(password) <= 128 or not password.strip():
-                raise SystemExit("Пароль должен содержать от 12 до 128 символов.")
-            if password != getpass("Повторите пароль: "):
-                raise SystemExit("Пароли не совпадают.")
-            db.add(Administrator(id=1, password_hash=hasher.hash(password)))
-            await db.commit()
-    finally:
-        await engine.dispose()
 
 
 class Login(BaseModel):

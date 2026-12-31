@@ -4,8 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from admin import auth
-from admin.api import app
+from admin.routers import auth
+from admin.main import app
 from core.database import get_session
 from core.models import Administrator, Base
 

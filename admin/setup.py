@@ -1,0 +1,22 @@
+from getpass import getpass
+
+from argon2 import PasswordHasher
+
+from core.database import Session, engine
+from core.models import Administrator
+
+
+async def setup():
+    try:
+        async with Session() as db:
+            if await db.get(Administrator, 1):
+                return
+            password = getpass("Задайте пароль администратора (12–128 символов): ")
+            if not 12 <= len(password) <= 128 or not password.strip():
+                raise SystemExit("Пароль должен содержать от 12 до 128 символов.")
+            if password != getpass("Повторите пароль: "):
+                raise SystemExit("Пароли не совпадают.")
+            db.add(Administrator(id=1, password_hash=PasswordHasher().hash(password)))
+            await db.commit()
+    finally:
+        await engine.dispose()
