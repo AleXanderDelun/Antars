@@ -6,6 +6,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from admin.schemas import ProductInput, ProductUpdate
 from core.crud import products, catalog
 from core.models import Product
+from core.models.product import Variant
 
 CONFLICT = "Товар уже изменён. Обновите список и повторите действие."
 
@@ -31,12 +32,30 @@ async def persist(db: AsyncSession, item: Product):
         raise
 
 
+def inventory(item, data):
+    if item.id and item.variants and "variants" not in data.model_fields_set:
+        raise HTTPException(409, "Обновите форму, чтобы сохранить варианты")
+    if not item.id or "attributes" in data.model_fields_set:
+        item.attributes = [a.model_dump() for a in data.attributes]
+    previous = {(v.size, v.height, v.color): v for v in item.variants}
+    variants = []
+    for pos, option in enumerate(data.variants):
+        key = (option.size, option.height, option.color)
+        variant = previous.get(key) or Variant(**option.model_dump())
+        variant.position = pos
+        variant.stock = option.stock
+        variants.append(variant)
+    item.variants = variants
+    item.stock = sum(v.stock for v in variants) if variants else data.stock
+
+
 async def assign(db, item, data):
     keys = set(data.tags)
     rows = await catalog.categories(db, keys)
+    inventory(item, data)
     if len(rows) != len(keys):
         raise HTTPException(422, "Неизвестный раздел каталога")
-    if item.id and set(item.tags) != keys:
+    if item.id:
         item.version += 1
     item.categories = rows
     item.audience = data.audience
@@ -44,7 +63,7 @@ async def assign(db, item, data):
 
 
 async def create(db: AsyncSession, data: ProductInput):
-    item = Product(**data.model_dump(exclude={"tags"}))
+    item = Product(**data.model_dump(exclude={"tags", "attributes", "variants"}))
     await assign(db, item, data)
     return await persist(db, item)
 
@@ -55,7 +74,7 @@ async def update(db: AsyncSession, item_id: int, data: ProductUpdate):
         raise HTTPException(409, "Сначала восстановите товар")
     await assign(db, item, data)
     item.name, item.sku = data.name, data.sku
-    item.price_kopecks, item.stock = data.price_kopecks, data.stock
+    item.price_kopecks = data.price_kopecks
     return await persist(db, item)
 
 

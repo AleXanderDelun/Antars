@@ -19,7 +19,9 @@ async def listing(db: DB):
         "categories": await catalog.categories(db),
         "products": [
             dict(id=p.id, name=p.name, price_kopecks=p.price_kopecks, tags=p.tags,
-                 stock=p.stock, audience=p.audience, photos=p.photos)
+                 stock=p.stock, audience=p.audience, photos=p.photos, attributes=p.attributes,
+                 variants=[dict(key=v.key, size=v.size, height=v.height, color=v.color, stock=v.stock)
+                           for v in p.variants])
             for p in await catalog.visible(db)
         ],
     }

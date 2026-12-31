@@ -61,3 +61,17 @@ article .new-section, .section-row { display:flex; align-items:center; gap:12px;
 .section-row img { object-fit:contain }
 .new-section input { margin:0 }
 dialog { max-height:90dvh; overflow:auto }
+dialog form { width:min(660px,90vw) }
+fieldset { min-width:0; border:1px solid #d6d9d4; border-radius:10px; margin:18px 0 0; padding:14px }
+legend { font-weight:bold }
+.option { display:grid; grid-template-columns:1fr 1fr 1.3fr 1fr 32px; gap:8px; align-items:end; margin-bottom:14px }
+.option.attr { grid-template-columns:1fr 1.3fr 32px }
+.option label { margin:0; min-width:0 }
+.option input, .option button { padding:9px 5px }
+.option button { font-size:20px }
+input[readonly] { background:#f3f4f1 }
+@media(max-width:580px) {
+  .option, .option.attr { grid-template-columns:1fr 1fr; border-bottom:1px solid #ddd }
+  .option button { grid-column:2; justify-self:end }
+  dialog form { padding:16px }
+}

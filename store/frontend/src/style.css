@@ -75,3 +75,11 @@ footer a { display:inline-block; margin:8px 18px 8px 0 }
   form { order:1 }
   nav { font-size:14px }
 }
+.variant { display:block; font-size:14px; margin-top:12px }
+.variant select { display:block; margin-top:6px; background:white; border:1px solid #bec3c8; border-radius:6px; width:100%; padding:10px; font:inherit; color:inherit }
+article details, .chosen { font-size:14px; margin:12px 0; overflow-wrap:anywhere }
+article summary { cursor:pointer; font-weight:bold }
+article dl div { padding:6px 0; border-top:1px solid #eee }
+article dt { color:#64696e }
+article dd { margin:4px 0 }
+.buy { margin-top:12px }

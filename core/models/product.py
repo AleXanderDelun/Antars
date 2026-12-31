@@ -1,9 +1,9 @@
-from sqlalchemy import JSON
-from sqlalchemy.orm import relationship
-from .category import Category, product_categories
-from sqlalchemy import BigInteger, String, false
-from sqlalchemy.orm import Mapped, mapped_column
+from uuid import uuid4
 
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, JSON, String, UniqueConstraint, false
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .category import Category, product_categories
 from .base import Base, IdMixin
 
 
@@ -23,6 +23,27 @@ class Product(IdMixin, Base):
     photos: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
     categories: Mapped[list[Category]] = relationship(secondary=product_categories, lazy="selectin")
 
+    attributes: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
+    variants: Mapped[list["Variant"]] = relationship(
+        cascade="all, delete-orphan", order_by="Variant.position", lazy="selectin"
+    )
+
     @property
     def tags(self) -> list[str]:
         return sorted(category.key for category in self.categories)
+
+
+class Variant(Base):
+    __tablename__ = "product_variants"
+    __table_args__ = (
+        CheckConstraint("stock >= 0", name="ck_variant_stock"),
+        UniqueConstraint("product_id", "size", "height", "color", name="uq_product_option"),
+    )
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uuid4().hex)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    size: Mapped[str] = mapped_column(String(32))
+    height: Mapped[str] = mapped_column(String(32))
+    color: Mapped[str] = mapped_column(String(64))
+    stock: Mapped[int]
+    position: Mapped[int]

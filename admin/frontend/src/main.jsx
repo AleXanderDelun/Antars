@@ -1,3 +1,4 @@
+import { Inventory, inventory } from './Inventory'
 import { Sections, Assignment, Gallery } from './Catalog'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -102,6 +103,7 @@ function App() {
     const body = { sku, name, tags: form.getAll('tags'), published: form.has('published'),
       audience: Number(form.get('audience')), price_kopecks: Number(rubles + cents.padEnd(2, '0')), stock: Number(stock) }
     run(async () => {
+      Object.assign(body, inventory(form))
       const item = edit.id
         ? await request('products/' + edit.id, 'PUT', { ...body, version: edit.version })
         : await request('products', 'POST', body)
@@ -191,8 +193,7 @@ function App() {
         <label>Артикул<input name="sku" defaultValue={edit.sku} required maxLength={64}/></label>
         <label>Цена, ₽<input name="price" inputMode="decimal" pattern="[0-9]{1,10}([.,][0-9]{1,2})?"
           defaultValue={edit.id ? (edit.price_kopecks / 100).toFixed(2) : ''} required/></label>
-        <label>Остаток, шт.<input name="stock" type="number" defaultValue={edit.stock ?? 0}
-          min="0" max="999999999" required/></label>
+        <Inventory edit={edit}/>
         <Assignment rows={sections} edit={edit}/>
         {warning}
         <section>

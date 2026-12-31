@@ -4,7 +4,23 @@ import { banners, navigation, services } from './catalog'
 const audiences = ['Все', 'Мужчины', 'Женщины']
 const money = value => (value / 100).toLocaleString('ru-RU', {minimumFractionDigits: value % 100 ? 2 : 0}) + ' ₽'
 
-function ProductCard({ item, count, change }) {
+function label(option) {
+  return [option.size && 'Размер ' + option.size, option.height && 'Рост ' + option.height,
+    option.color].filter(Boolean).join(' · ')
+}
+
+function linesFor(item) {
+  if (!item.variants.length) return [{ ...item, line: item.id }]
+  return item.variants.map(v => ({
+    ...item, line: item.id + ':' + v.key, option: label(v), stock: v.stock
+  }))
+}
+
+function ProductCard({ item, basket, quantity, change }) {
+  const [picked, setPicked] = useState('')
+  const options = linesFor(item)
+  const line = basket ? item : options.find(v => v.line === picked) || options.find(v => v.stock) || options[0]
+  const count = quantity(line)
   const [hover, setHover] = useState(false)
   const [index, setIndex] = useState(0)
   const total = item.photos.length
@@ -22,12 +38,25 @@ function ProductCard({ item, count, change }) {
     </button>
     <small>{['Унисекс', 'Мужская модель', 'Женская модель', 'Детская модель'][item.audience]}</small>
     <h3>{item.name}</h3>
+    {basket && line.option && <p className="chosen">{line.option}</p>}
+    {!basket && item.variants.length > 0 && <label className="variant">Вариант
+      <select value={line.line} onChange={e => setPicked(e.target.value)}>
+        {options.map(v => <option key={v.line} value={v.line} disabled={!v.stock}>
+          {v.option}{v.stock ? '' : ' — нет в наличии'}
+        </option>)}
+      </select>
+    </label>}
+    {line.stock > 0 && <small>В наличии · {line.stock} шт.</small>}
+    {item.attributes.length > 0 && <details>
+      <summary>Характеристики</summary>
+      <dl>{item.attributes.map(a => <div key={a.name}><dt>{a.name}</dt><dd>{a.value}</dd></div>)}</dl>
+    </details>}
     <div className="buy"><strong>{money(item.price_kopecks)}</strong>
       {count ? <div>
-        <button aria-label="Уменьшить количество" onClick={() => change(-1)}>−</button>
+        <button aria-label="Уменьшить количество" onClick={() => change(line, -1)}>−</button>
         {count}
-        <button disabled={count >= item.stock} aria-label="Увеличить количество" onClick={() => change(1)}>+</button>
-      </div> : <button disabled={!item.stock} onClick={() => change(1)}>{item.stock ? 'В корзину' : 'Нет в наличии'}</button>}
+        <button disabled={count >= line.stock} aria-label="Увеличить количество" onClick={() => change(line, 1)}>+</button>
+      </div> : <button disabled={!line.stock} onClick={() => change(line, 1)}>{line.stock ? 'В корзину' : 'Нет в наличии'}</button>}
     </div>
   </article>
 }
@@ -85,9 +114,10 @@ export default function App() {
   const searching = Boolean(query.trim())
   const home = !searching && key === 'home'
   const basket = !searching && key === 'cart'
-  const quantity = p => Math.min(p.stock, Math.max(0, Number(cart[p.id]) || 0))
-  const count = products.reduce((sum, p) => sum + quantity(p), 0)
-  const visible = products.filter(p => {
+  const quantity = p => Math.min(p.stock, Math.max(0, Number(cart[p.line]) || 0))
+  const lines = products.flatMap(linesFor)
+  const count = lines.reduce((sum, p) => sum + quantity(p), 0)
+  const visible = (basket ? lines : products).filter(p => {
     if (basket) return quantity(p) > 0
     if (audience && p.audience && audience !== p.audience) return false
     if (!searching) return matches(p, key)
@@ -141,8 +171,10 @@ export default function App() {
         </div>
         {!searching && subs?.length > 0 && <div className="sub">{subs.map(link)}</div>}
         {!searching && info[key] ? <p>{info[key]}</p> : <>
-          <div className="grid">{visible.map(p => <ProductCard key={p.id} item={p} count={quantity(p)}
-            change={delta => setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(p.stock, old[p.id] || 0) + delta) }))}/>)}</div>
+          <div className="grid">{visible.map(p => <ProductCard key={basket ? 'cart-' + p.line : p.id}
+            item={p} basket={basket} quantity={quantity}
+            change={(v,delta) => setCart(old => ({ ...old, [v.line]: Math.max(0,
+              Math.min(v.stock, Math.min(v.stock, old[v.line] || 0) + delta)) }))}/>)}</div>
           {failed && <p>Каталог недоступен. <button onClick={() => location.reload()}>Повторить</button></p>}
           {!failed && !data && <p>Загрузка каталога…</p>}
           {data && !visible.length && <p>{basket ? 'Корзина пуста.' : 'В этом разделе пока нет товаров.'}

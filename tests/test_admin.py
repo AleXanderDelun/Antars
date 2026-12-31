@@ -176,3 +176,23 @@ def test_catalog_media(client, tmp_path, monkeypatch):
             assert not list(settings.media_root.rglob("*.webp"))
     finally:
         store.dependency_overrides.clear()
+
+
+def test_variants(client):
+    login(client)
+    a = {"size": "44", "height": "170", "color": "Синий", "stock": 2}
+    b = {**a, "size": "46", "stock": 3}
+    body = {**ITEM, "variants": [a, b], "attributes": [{"name": "Состав", "value": "Хлопок"}]}
+    item = client.post("/api/products", json=body).json()
+    assert item["stock"] == 5 and item["attributes"] == body["attributes"]
+    path = f"/api/products/{item['id']}"
+    for invalid in [[a, {**a, "color": " синий "}], [{"stock": 2}], [{**a, "stock": -1}]]:
+        assert client.put(path, json={**body, "version": 1, "variants": invalid}).status_code == 422
+    assert client.put(path, json={**ITEM, "version": 1}).status_code == 409
+    updated = {**body, "version": 1, "variants": [{**a, "stock": 0}, {**b, "stock": 5}]}
+    result = client.put(path, json=updated).json()
+    assert result["stock"] == 5 and result["version"] == 2
+    assert client.put(path, json=updated).status_code == 409
+    assert client.get(path).json()["variants"] == updated["variants"]
+    result = client.put(path, json={**body, "variants": [], "version": 2, "stock": 7}).json()
+    assert result["stock"] == 7 and result["variants"] == []
