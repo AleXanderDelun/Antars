@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore", hide_input_in_errors=True)
 
     database_url: SecretStr = SecretStr(f"sqlite+aiosqlite:///{ROOT / 'antars.db'}")
+    media_root: Path = ROOT / "media"
     admin_session_seconds: int = Field(default=28800, ge=60, le=86400)
 
 

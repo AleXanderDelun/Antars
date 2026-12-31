@@ -1,0 +1,33 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.crud import catalog, products
+from core.database import get_session
+from core.media import photo_path
+
+router = APIRouter(prefix="/catalog")
+DB = Annotated[AsyncSession, Depends(get_session)]
+
+
+@router.get("")
+async def listing(db: DB):
+    return {
+        "categories": await catalog.categories(db),
+        "products": [
+            dict(id=p.id, name=p.name, price_kopecks=p.price_kopecks, tags=p.tags,
+                 stock=p.stock, audience=p.audience, photos=p.photos)
+            for p in await catalog.visible(db)
+        ],
+    }
+
+
+@router.get("/{item_id}/{key}/{size}")
+async def photo(item_id: int, key: UUID, size: Literal["thumbnail", "medium", "large"], db: DB):
+    item = await products.get(db, item_id)
+    if not item or item.archived or not item.published or key.hex not in item.photos:
+        raise HTTPException(404)
+    return FileResponse(photo_path(item_id, key, size), headers={"Cache-Control": "no-cache"})

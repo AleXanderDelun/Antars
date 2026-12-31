@@ -1,3 +1,4 @@
+import { Sections, Assignment, Gallery } from './Catalog'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
@@ -20,11 +21,16 @@ function App() {
   const [edit, setEdit] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sections, setSections] = useState([])
+  const [manage, setManage] = useState(false)
+  const [gallery, setGallery] = useState(null)
   const dialog = useRef(null)
 
   function clearSession() {
     sessionStorage.removeItem('token')
     setToken(null)
+    setManage(false)
+    setGallery(null)
     setItems(null)
     setArchive(false)
     setEdit(null)
@@ -32,9 +38,9 @@ function App() {
   }
 
   async function request(path, method = 'GET', body) {
-    const headers = { 'Content-Type': 'application/json' }
+    const headers = body instanceof File ? {} : { 'Content-Type': 'application/json' }
     if (token) headers.Authorization = 'Bearer ' + token
-    const response = await fetch('/api/' + path, { method, headers, body: JSON.stringify(body) })
+    const response = await fetch('/api/' + path, { method, headers, body: body instanceof File ? body : JSON.stringify(body) })
     if (response.status === 204) return
     if (response.status === 401 && token) clearSession()
     const result = await response.json()
@@ -50,8 +56,11 @@ function App() {
     finally { setBusy(false) }
   }
 
+  async function refresh() { setSections(await request('categories')) }
+
   function load() {
     return run(async () => {
+      await refresh()
       const rows = []
       let page
       do {
@@ -87,14 +96,17 @@ function App() {
 
   function save(event) {
     event.preventDefault()
-    const { sku, name, price, stock } = Object.fromEntries(new FormData(event.target))
+    const form = new FormData(event.target)
+    const { sku, name, price, stock } = Object.fromEntries(form)
     const [rubles, cents = ''] = price.replace(',', '.').split('.')
-    const body = { sku, name, price_kopecks: Number(rubles + cents.padEnd(2, '0')), stock: Number(stock) }
+    const body = { sku, name, tags: form.getAll('tags'), published: form.has('published'),
+      audience: Number(form.get('audience')), price_kopecks: Number(rubles + cents.padEnd(2, '0')), stock: Number(stock) }
     run(async () => {
       const item = edit.id
         ? await request('products/' + edit.id, 'PUT', { ...body, version: edit.version })
         : await request('products', 'POST', body)
       setItems(edit.id ? items.map(p => p.id === item.id ? item : p) : [item, ...items])
+      if (!edit.id) setGallery(item.id)
       setEdit(null)
       setSearch('')
     })
@@ -123,6 +135,20 @@ function App() {
     </div></header>
     <main className="wrap">
       <section>
+        <div>
+          <button disabled={busy} className={manage || gallery ? 'link' : ''} onClick={() => {
+            setManage(false); setGallery(null); setError('')
+          }}>Товары</button>
+          <button disabled={busy} className={manage ? '' : 'link'} onClick={() => {
+            setManage(true); setGallery(null); setError('')
+          }}>Категории и профессии</button>
+        </div>
+      </section>
+      {!edit && warning}
+      {manage ? <Sections rows={sections} refresh={refresh} request={request} run={run} busy={busy}/> :
+        gallery ? <Gallery item={items.find(p => p.id === gallery)} run={run} request={request} busy={busy}
+          update={item => setItems(prev => prev.map(p => p.id === item.id ? item : p))}/> :
+      <><section>
         <h1>{archive ? 'Архив' : 'Товары'} <small>{items?.length}</small></h1>
         <div>
         <button className="link" disabled={busy} onClick={() => {
@@ -130,7 +156,6 @@ function App() {
         }}>{archive ? 'К товарам' : 'Архив'}</button>
         {!archive && <button disabled={busy || !items} onClick={() => setEdit({})}>+ Добавить товар</button>}</div>
       </section>
-      {!edit && warning}
       {!items ? (error ? <button onClick={load}>Повторить</button> : <p>Загрузка…</p>) :
         <article>
           <input type="search" aria-label="Поиск" placeholder="Поиск по названию или артикулу"
@@ -141,9 +166,12 @@ function App() {
           </div> : <div className="scroll"><table>
             <thead><tr><th>Название</th><th>Артикул</th><th>Цена</th><th>Остаток</th><th/></tr></thead>
             <tbody>{shown.map(p => <tr key={p.id}>
-              <td>{p.name}</td><td>{p.sku}</td><td>{currency.format(p.price_kopecks / 100)}</td>
+              <td>{p.name}<br/><small>{p.published && !archive ? 'На витрине' : 'Скрыт'}</small></td><td>{p.sku}</td><td>{currency.format(p.price_kopecks / 100)}</td>
               <td><span className={p.stock ? 'stock' : 'zero'}>{p.stock} шт.</span></td>
               <td>
+                {!archive && <button disabled={busy} className="link" onClick={() => {
+                  setError(''); setGallery(p.id)
+                }}>Фото ({p.photos.length})</button>}
                 {!archive && <button disabled={busy} className="link" onClick={() => setEdit(p)}>Изменить</button>}
                 <button disabled={busy} className="link" onClick={() => changeArchive(p)}>
                   {archive ? 'Восстановить' : 'В архив'}
@@ -151,7 +179,7 @@ function App() {
               </td>
             </tr>)}</tbody>
           </table></div>}
-        </article>}
+        </article>}</>}
     </main>
     {edit && <dialog ref={dialog} onCancel={e => {
       if (busy) e.preventDefault()
@@ -165,6 +193,7 @@ function App() {
           defaultValue={edit.id ? (edit.price_kopecks / 100).toFixed(2) : ''} required/></label>
         <label>Остаток, шт.<input name="stock" type="number" defaultValue={edit.stock ?? 0}
           min="0" max="999999999" required/></label>
+        <Assignment rows={sections} edit={edit}/>
         {warning}
         <section>
           <button type="button" className="link" disabled={busy} onClick={() => { setEdit(null); setError('') }}>Отмена</button>

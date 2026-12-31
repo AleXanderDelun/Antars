@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from admin.routers import auth, products
+from admin.routers import auth, products, categories, photos
 from admin.setup import setup
 from core.database import lifespan
 from core.frontend import build
@@ -29,6 +29,8 @@ async def validation_error(request: Request, exc: RequestValidationError):
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 app.include_router(auth.router, prefix="/api")
 app.include_router(products.router, prefix="/api")
+app.include_router(categories.router, prefix="/api")
+app.include_router(photos.router, prefix="/api")
 app.mount("/", StaticFiles(directory=frontend / "dist", html=True, check_dir=False))
 
 

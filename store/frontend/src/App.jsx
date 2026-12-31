@@ -1,41 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { banners, matches, products, routes, sections } from './catalog'
+import { banners, navigation, services } from './catalog'
 
 const audiences = ['Все', 'Мужчины', 'Женщины']
-const money = value => value.toLocaleString('ru-RU') + ' ₽'
+const money = value => (value / 100).toLocaleString('ru-RU', {minimumFractionDigits: value % 100 ? 2 : 0}) + ' ₽'
 
 function ProductCard({ item, count, change }) {
   const [hover, setHover] = useState(false)
-  const [selected, setSelected] = useState(false)
-  const second = hover !== selected
+  const [index, setIndex] = useState(0)
+  const total = item.photos.length
+  const shown = hover && total > 1 ? 1 : index
   return <article>
     <button className="photo" aria-label={'Сменить ракурс — ' + item.name}
-      aria-pressed={second} style={{ '--x': item.id * 100 / 3 + '%' }}
+      disabled={total < 2}
       onPointerEnter={e => setHover(e.pointerType === 'mouse')}
-      onPointerLeave={() => setHover(false)}
-      onClick={e => {
-        if (hover && e.detail) return
-        setSelected(!selected)
-      }}>
-      <span className="front" />
-      <span className="back" />
-      <i aria-hidden="true">{second ? '2' : '1'} / 2</i>
+      onPointerLeave={e => { setHover(false); if (e.pointerType === 'mouse') setIndex(0) }}
+      onClick={() => { setIndex((shown + 1) % total); setHover(false) }}>
+      {total ? item.photos.map((key, i) =>
+        <img key={key} src={'/api/catalog/' + item.id + '/' + key + '/medium'}
+          alt={item.name} hidden={i !== shown} loading="lazy"/>) : 'Фото скоро появится'}
+      {total > 1 && <i>{shown + 1} / {total}</i>}
     </button>
-    <small>{['Унисекс', 'Мужская модель', 'Женская модель'][item.audience]}</small>
+    <small>{['Унисекс', 'Мужская модель', 'Женская модель', 'Детская модель'][item.audience]}</small>
     <h3>{item.name}</h3>
-    <div className="buy"><strong>{money(item.price)}</strong>
+    <div className="buy"><strong>{money(item.price_kopecks)}</strong>
       {count ? <div>
         <button aria-label="Уменьшить количество" onClick={() => change(-1)}>−</button>
         {count}
-        <button aria-label="Увеличить количество" onClick={() => change(1)}>+</button>
-      </div> : <button onClick={() => change(1)}>В корзину</button>}
+        <button disabled={count >= item.stock} aria-label="Увеличить количество" onClick={() => change(1)}>+</button>
+      </div> : <button disabled={!item.stock} onClick={() => change(1)}>{item.stock ? 'В корзину' : 'Нет в наличии'}</button>}
     </div>
   </article>
-}
-
-function current() {
-  const key = location.hash.slice(1)
-  return routes.has(key) ? key : 'home'
 }
 
 const info = {
@@ -46,20 +40,31 @@ const info = {
 
 export default function App() {
   const menu = useRef(null)
-  const [key, setKey] = useState(current)
+  const [data, setData] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const [hash, setKey] = useState(location.hash.slice(1))
+  const { routes, sections, groups, matches } = navigation(data?.categories || [])
+  const key = routes.has(hash) ? hash : 'home'
+  const products = data?.products || []
+  useEffect(() => {
+    fetch('/api/catalog').then(response => {
+      if (!response.ok) throw Error()
+      return response.json()
+    }).then(setData).catch(() => setFailed(true))
+  }, [])
   const [audience, setAudience] = useState(0)
   const [query, setQuery] = useState('')
   const [cart, setCart] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('antars.demo.cart')) || {} }
+    try { return JSON.parse(localStorage.getItem('antars.cart')) || {} }
     catch { return {} }
   })
   useEffect(() => {
-    try { localStorage.setItem('antars.demo.cart', JSON.stringify(cart)) } catch {}
+    try { localStorage.setItem('antars.cart', JSON.stringify(cart)) } catch {}
   }, [cart])
 
   function navigate() {
     menu.current?.close()
-    setKey(current())
+    setKey(location.hash.slice(1))
     setAudience(0)
     setQuery('')
     window.scrollTo(0, 0)
@@ -80,9 +85,10 @@ export default function App() {
   const searching = Boolean(query.trim())
   const home = !searching && key === 'home'
   const basket = !searching && key === 'cart'
-  const count = products.reduce((sum, p) => sum + (cart[p.id] || 0), 0)
+  const quantity = p => Math.min(p.stock, Math.max(0, Number(cart[p.id]) || 0))
+  const count = products.reduce((sum, p) => sum + quantity(p), 0)
   const visible = products.filter(p => {
-    if (basket) return cart[p.id] > 0
+    if (basket) return quantity(p) > 0
     if (audience && p.audience && audience !== p.audience) return false
     if (!searching) return matches(p, key)
     const labels = [...routes.keys()].filter(k => k !== 'home' && matches(p, k)).map(k => routes.get(k).label)
@@ -121,12 +127,12 @@ export default function App() {
         {banners.map(([id, label]) => <a key={id} href={'#' + id} aria-label={label}/>)}
       </section>}
       <section id="catalog">
-        <nav aria-label="Категории">{sections.slice(1,10).map(link)}</nav>
+        <nav aria-label="Категории">{groups.map(link)}</nav>
         {!home && !searching && <div className="crumbs">
           {link(sections[0])} / {parent && <>{link([page.parent, parent.label])} / </>}{page.label}
         </div>}
         <div className="catalog-head">
-          <h2>{searching ? 'Результаты поиска' : home ? 'Хиты продаж' : page.label}</h2>
+          <h2>{searching ? 'Результаты поиска' : home ? 'Все товары' : page.label}</h2>
           {(searching || (!basket && !info[key] && !['men','women','kids'].includes(page.parent || key))) &&
             <div className="audience" role="group" aria-label="Для кого">
               {audiences.map((label, i) => <button key={i} aria-pressed={i === audience}
@@ -135,13 +141,15 @@ export default function App() {
         </div>
         {!searching && subs?.length > 0 && <div className="sub">{subs.map(link)}</div>}
         {!searching && info[key] ? <p>{info[key]}</p> : <>
-          <div className="grid">{visible.map(p => <ProductCard key={p.id} item={p} count={cart[p.id]}
-            change={delta => setCart(old => ({ ...old, [p.id]: Math.max(0, (old[p.id] || 0) + delta) }))}/>)}</div>
-          {!visible.length && <p>{basket ? 'Корзина пуста.' : 'В этом разделе пока нет товаров.'}
+          <div className="grid">{visible.map(p => <ProductCard key={p.id} item={p} count={quantity(p)}
+            change={delta => setCart(old => ({ ...old, [p.id]: Math.max(0, Math.min(p.stock, old[p.id] || 0) + delta) }))}/>)}</div>
+          {failed && <p>Каталог недоступен. <button onClick={() => location.reload()}>Повторить</button></p>}
+          {!failed && !data && <p>Загрузка каталога…</p>}
+          {data && !visible.length && <p>{basket ? 'Корзина пуста.' : 'В этом разделе пока нет товаров.'}
             <a href="#home" onClick={navigate}> Все товары</a></p>}
-          {basket && count > 0 && <h3>Итого {money(visible.reduce((sum,p) => sum + cart[p.id] * p.price, 0))}</h3>}
+          {basket && count > 0 && <h3>Итого {money(visible.reduce((sum,p) => sum + quantity(p) * p.price_kopecks, 0))}</h3>}
         </>}
-        <footer>{sections.slice(10).map(link)}<p>Демонстрационная витрина · Оформление заказа пока недоступно</p></footer>
+        <footer>{services.map(link)}<p>Оформление заказа пока недоступно</p></footer>
       </section>
     </main>
   </>

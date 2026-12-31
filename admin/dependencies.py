@@ -1,3 +1,5 @@
+import asyncio
+from core.media import remove_files
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
@@ -10,8 +12,14 @@ from core.database import get_session
 
 async def transaction(session: AsyncSession = Depends(get_session)):
     # End the transaction before FastAPI sends a success response.
-    async with session.begin():
-        yield session
+    cleanup = "on_failure"
+    try:
+        async with session.begin():
+            yield session
+        cleanup = "on_success"
+    finally:
+        if paths := session.info.get(cleanup):
+            await asyncio.to_thread(remove_files, paths)
 
 
 DB = Annotated[AsyncSession, Depends(transaction, scope="function")]

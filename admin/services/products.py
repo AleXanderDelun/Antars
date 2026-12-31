@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.exc import StaleDataError
 
 from admin.schemas import ProductInput, ProductUpdate
-from core.crud import products
+from core.crud import products, catalog
 from core.models import Product
 
 CONFLICT = "Товар уже изменён. Обновите список и повторите действие."
@@ -31,14 +31,29 @@ async def persist(db: AsyncSession, item: Product):
         raise
 
 
+async def assign(db, item, data):
+    keys = set(data.tags)
+    rows = await catalog.categories(db, keys)
+    if len(rows) != len(keys):
+        raise HTTPException(422, "Неизвестный раздел каталога")
+    if item.id and set(item.tags) != keys:
+        item.version += 1
+    item.categories = rows
+    item.audience = data.audience
+    item.published = data.published
+
+
 async def create(db: AsyncSession, data: ProductInput):
-    return await persist(db, Product(**data.model_dump()))
+    item = Product(**data.model_dump(exclude={"tags"}))
+    await assign(db, item, data)
+    return await persist(db, item)
 
 
 async def update(db: AsyncSession, item_id: int, data: ProductUpdate):
     item = await read(db, item_id, data.version)
     if item.archived:
         raise HTTPException(409, "Сначала восстановите товар")
+    await assign(db, item, data)
     item.name, item.sku = data.name, data.sku
     item.price_kopecks, item.stock = data.price_kopecks, data.stock
     return await persist(db, item)

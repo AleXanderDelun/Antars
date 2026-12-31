@@ -135,3 +135,44 @@ def test_rolls_back_after_flush(client, monkeypatch):
     monkeypatch.setattr(products, "save", fail_after_write)
     assert client.post("/api/products", json=ITEM).status_code == 409
     assert client.get("/api/products").json() == []
+
+
+def test_catalog_media(client, tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    from core.config import settings
+    from store.main import app as store
+
+    monkeypatch.setattr(settings, "media_root", tmp_path / "media")
+    store.dependency_overrides[get_session] = app.dependency_overrides[get_session]
+    try:
+        with TestClient(store) as buyer:
+            assert client.get("/api/categories").status_code == 401
+            login(client)
+            category = client.post("/api/categories", json={"name": "Куртки"}).json()
+            body = {**ITEM, "tags": [category["key"]]}
+            item = client.post("/api/products", json=body).json()
+            assert buyer.get("/api/catalog").json()["products"] == []
+            path = f"/api/products/{item['id']}"
+            assert client.delete("/api/categories/" + category["key"]).status_code == 409
+            url = path + "/photos?version=1"
+            assert client.post(url, content=b"bad").status_code == 422
+            image = BytesIO()
+            Image.new("RGB", (410, 280)).save(image, "PNG")
+            item = client.post(url, content=image.getvalue()).json()
+            assert item["version"] == 2
+            key = item["photos"][0]
+            photo = f"/api/catalog/{item['id']}/{key}/thumbnail"
+            assert buyer.get(photo).status_code == 404
+            res = client.put(path, json={**body, "version": 2, "published": True})
+            assert res.status_code == 200
+            assert buyer.get("/api/catalog").json()["products"][0]["tags"] == body["tags"]
+            with Image.open(BytesIO(buyer.get(photo).content)) as thumb:
+                assert thumb.format == "WEBP" and thumb.width == 300
+            assert client.delete(path + "?version=3").status_code == 200
+            assert buyer.get(photo).status_code == 404
+            assert client.post(path + "/restore?version=4").status_code == 200
+            assert client.put(path + "/photos", json={"version": 5, "photos": []}).status_code == 200
+            assert not list(settings.media_root.rglob("*.webp"))
+    finally:
+        store.dependency_overrides.clear()
