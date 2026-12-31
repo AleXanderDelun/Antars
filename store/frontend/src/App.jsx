@@ -67,10 +67,11 @@ export default function App() {
       </form>
     </header>
     <main>
-      <section className="hero">
-        <h1>Экипировка <br/>для любых <br/>условий</h1>
-        <div>{[1, 2].map(n =>
-          <a href="#catalog" key={n} onClick={() => select(n)}>{groups[n]}</a>)}</div>
+      <section className="hero" aria-label="Экипировка для любых условий">
+        <img src="/demo/antars.webp" width="1448" height="1086"
+          alt="Экипировка для любых условий" fetchPriority="high"/>
+        {[1, 2].map(n =>
+          <a href="#catalog" key={n} aria-label={groups[n]} onClick={() => select(n)}/>)}
       </section>
       <section id="catalog">
         <nav aria-label="Категории">{groups.map((label, i) =>
