@@ -1,8 +1,51 @@
-body { margin: 0; background: #202421; color: #faf9f4; font-family: Arial, sans-serif; }
-header { display: flex; align-items: center; gap: 2rem; padding: 24px 7vw; border-bottom: 1px solid #ffffff30; }
-strong { font-size: 24px; letter-spacing: .07em; }
-main { padding: 16vh 7vw 8vh; }
-p, h1 span { color: #ff892e; }
-p { text-transform: uppercase; letter-spacing: .15em; font-weight: bold; }
-h1 { font-size: clamp(32px, 8vw, 125px); line-height: .96; letter-spacing: -.055em; margin: .4em 0; }
-main div { font-size: clamp(18px, 2vw, 26px); color: #c6cbc7; }
+* { box-sizing: border-box }
+body { margin: 0; font: 16px Arial, sans-serif; color: #17191c }
+a { color: inherit; text-decoration: none }
+button, input { font: inherit; border: 0; color: inherit; background: none }
+button { cursor: pointer }
+:focus-visible { outline: 3px solid #e66c18; outline-offset: 3px }
+header, .brand, nav, .hero div { display: flex; align-items: center }
+header { background: #17191e; color: white; padding: 14px 5%; gap: 4vw; font-weight: bold }
+.brand { font: 900 26px Arial; gap: 9px; letter-spacing: 1px }
+form { flex: 1 }
+input { background: #363941; padding: 12px 18px; border-radius: 6px; width: 100%; color-scheme: dark }
+input::placeholder { color: #d3d4d7 }
+.hero { position: relative; isolation: isolate; display: grid; place-content: center;
+  height: clamp(310px, 30vw, 560px); color: white; text-align: center; background: #151a1c }
+.hero::before, .hero::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 39%;
+  background: url(/demo/work.webp) center 38% / cover; mask-image: linear-gradient(90deg, black 68%, transparent); z-index: -1 }
+.hero::after { left: auto; right: 0; background-image: url(/demo/tactical.webp);
+  mask-image: linear-gradient(-90deg, black 68%, transparent) }
+h1 { margin: 0 0 1.8vw; font: 1000 clamp(32px,4vw,82px)/.99 Arial; text-transform: uppercase;
+  letter-spacing: -.04em; transform: scaleX(.8); text-shadow: 0 3px 14px #0009 }
+.hero div { justify-content: center; gap: 10px }
+.hero a { font-size: clamp(13px,1.15vw,20px); font-weight: bold; border-radius: 5px;
+  padding: 13px 1.3vw; background: #111b; border: 2px solid white }
+.hero a:first-child, .hero a:hover { background: #f66a09; border-color: #f66a09; color: #151515 }
+#catalog { width: min(90%,1500px); margin: auto }
+nav { gap: 3vw; border-bottom: 1px solid #ddd; overflow-x: auto }
+nav button { white-space: nowrap; padding: 20px 0 16px; border-bottom: 3px solid transparent }
+nav button[aria-pressed=true], nav button:hover { border-color: #f66a09 }
+h2 { font-size: clamp(26px,2.4vw,44px); margin: 30px 0 20px; letter-spacing: -.04em }
+.grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1.6vw }
+.photo { display: block; position: relative; aspect-ratio: 1; width: 100%; border-radius: 6px; background: #f3f4f4 }
+.photo span { position: absolute; inset: 9%; background: url(/demo/views.webp) var(--x) 0 / 400% 200% no-repeat;
+  mix-blend-mode: multiply; transition: opacity .16s ease }
+.photo .back { background-position-y: 100%; opacity: 0 }
+.photo[aria-pressed=true] .back { opacity: 1 }
+.photo[aria-pressed=true] .front { opacity: 0 }
+i { position: absolute; bottom: 4%; right: 4%; background: #fff; padding: 4px 8px; border-radius: 15px; font: 12px Arial }
+h3 { font-size: clamp(15px,1.25vw,22px); margin: 14px 0 8px }
+strong { font-size: 1.25em }
+footer { color: #62656a; padding: 36px 0; font-size: 13px }
+@media(max-width:760px) {
+  header { flex-wrap: wrap; justify-content: space-between; gap: 14px }
+  form { flex-basis: 100% }
+  .hero { height: 330px; align-content: end; padding-bottom: 18px }
+  .hero::before, .hero::after { width: 50%; height: 76%; mask-image: linear-gradient(black 42%,transparent) }
+  h1 { font-size: 28px; margin-bottom: 14px }
+  .hero a { padding: 11px 9px }
+  nav { gap: 20px; font-size: 14px }
+  .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px 12px }
+}
+@media(prefers-reduced-motion:reduce) { .photo span { transition: none } }
