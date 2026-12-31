@@ -19,6 +19,7 @@ class ProductInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", strict=True)
     sku: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=5000)
     price_kopecks: int = Field(ge=0, le=999_999_999_999)
     stock: int = Field(ge=0, le=999_999_999)
     tags: list[str] = Field(default_factory=list, max_length=100)

@@ -100,7 +100,7 @@ function App() {
     const form = new FormData(event.target)
     const { sku, name, price, stock } = Object.fromEntries(form)
     const [rubles, cents = ''] = price.replace(',', '.').split('.')
-    const body = { sku, name, tags: form.getAll('tags'), published: form.has('published'),
+    const body = { sku, name, description: form.get('description'), tags: form.getAll('tags'), published: form.has('published'),
       audience: Number(form.get('audience')), price_kopecks: Number(rubles + cents.padEnd(2, '0')), stock: Number(stock) }
     run(async () => {
       Object.assign(body, inventory(form))
@@ -191,6 +191,7 @@ function App() {
         <h2>{edit.id ? 'Редактирование товара' : 'Новый товар'}</h2>
         <label>Название<input name="name" autoFocus defaultValue={edit.name} required maxLength={160}/></label>
         <label>Артикул<input name="sku" defaultValue={edit.sku} required maxLength={64}/></label>
+        <label>Описание товара<textarea name="description" rows={4} maxLength={5000} defaultValue={edit.description || ''}/></label>
         <label>Цена, ₽<input name="price" inputMode="decimal" pattern="[0-9]{1,10}([.,][0-9]{1,2})?"
           defaultValue={edit.id ? (edit.price_kopecks / 100).toFixed(2) : ''} required/></label>
         <Inventory edit={edit}/>

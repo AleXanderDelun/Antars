@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, JSON, String, UniqueConstraint, false
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, JSON, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .category import Category, product_categories
@@ -12,6 +12,7 @@ class Product(IdMixin, Base):
 
     sku: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
     price_kopecks: Mapped[int] = mapped_column(BigInteger)
     stock: Mapped[int]
     archived: Mapped[bool] = mapped_column(server_default=false(), default=False)

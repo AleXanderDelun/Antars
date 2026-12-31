@@ -74,6 +74,8 @@ async def update(db: AsyncSession, item_id: int, data: ProductUpdate):
         raise HTTPException(409, "Сначала восстановите товар")
     await assign(db, item, data)
     item.name, item.sku = data.name, data.sku
+    if "description" in data.model_fields_set:
+        item.description = data.description
     item.price_kopecks = data.price_kopecks
     return await persist(db, item)
 

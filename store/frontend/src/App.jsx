@@ -1,3 +1,4 @@
+import ProductPage from './ProductPage'
 import React, { useEffect, useRef, useState } from 'react'
 import { banners, navigation, services } from './catalog'
 
@@ -12,7 +13,7 @@ function label(option) {
 function linesFor(item) {
   if (!item.variants.length) return [{ ...item, line: item.id }]
   return item.variants.map(v => ({
-    ...item, line: item.id + ':' + v.key, option: label(v), stock: v.stock
+    ...item, size:v.size, height:v.height, color:v.color, line: item.id + ':' + v.key, option: label(v), stock: v.stock
   }))
 }
 
@@ -25,19 +26,20 @@ function ProductCard({ item, basket, quantity, change }) {
   const [index, setIndex] = useState(0)
   const total = item.photos.length
   const shown = hover && total > 1 ? 1 : index
+  const href = '#product/' + item.id + '/' + line.line
   return <article>
-    <button className="photo" aria-label={'Сменить ракурс — ' + item.name}
-      disabled={total < 2}
+    <a className="photo" href={href} aria-label={'Открыть товар — ' + item.name}
       onPointerEnter={e => setHover(e.pointerType === 'mouse')}
       onPointerLeave={e => { setHover(false); if (e.pointerType === 'mouse') setIndex(0) }}
-      onClick={() => { setIndex((shown + 1) % total); setHover(false) }}>
+      >
       {total ? item.photos.map((key, i) =>
         <img key={key} src={'/api/catalog/' + item.id + '/' + key + '/medium'}
           alt={item.name} hidden={i !== shown} loading="lazy"/>) : 'Фото скоро появится'}
-      {total > 1 && <i>{shown + 1} / {total}</i>}
-    </button>
+    </a>
+    {total > 1 && <button className="angle" aria-label="Сменить ракурс"
+      onClick={() => { setIndex((shown + 1) % total); setHover(false) }}>{shown + 1} / {total} ›</button>}
     <small>{['Унисекс', 'Мужская модель', 'Женская модель', 'Детская модель'][item.audience]}</small>
-    <h3>{item.name}</h3>
+    <h3><a href={href}>{item.name}</a></h3>
     {basket && line.option && <p className="chosen">{line.option}</p>}
     {!basket && item.variants.length > 0 && <label className="variant">Вариант
       <select value={line.line} onChange={e => setPicked(e.target.value)}>
@@ -64,7 +66,7 @@ function ProductCard({ item, basket, quantity, change }) {
 const info = {
   business: 'Раздел для корпоративных заказов готовится. Заявки пока не принимаются.',
   account: 'Вход для покупателей пока недоступен. Корзина сохраняется в этом браузере.',
-  help: 'Выберите раздел в каталоге. Чтобы увидеть другой ракурс, наведите курсор на фото или коснитесь его. Количество товаров в корзине можно изменить кнопками «+» и «−».'
+  help: 'Выберите раздел в каталоге. Чтобы увидеть другой ракурс, наведите курсор на фото или нажмите счётчик фотографий. Нажмите на фото, чтобы открыть товар. Количество товаров в корзине можно изменить кнопками «+» и «−».'
 }
 
 export default function App() {
@@ -112,7 +114,14 @@ export default function App() {
   const parent = routes.get(page.parent)
   const subs = parent?.children || page.children
   const searching = Boolean(query.trim())
-  const home = !searching && key === 'home'
+  const detail = !searching && hash.startsWith('product/')
+  const [, productId, initial] = hash.split('/')
+  const item = detail && products.find(p => String(p.id) === productId)
+  const home = !detail && !searching && key === 'home'
+  function change(v, delta) {
+    setCart(old => ({ ...old, [v.line]: Math.max(0,
+      Math.min(v.stock, Math.min(v.stock, old[v.line] || 0) + delta)) }))
+  }
   const basket = !searching && key === 'cart'
   const quantity = p => Math.min(p.stock, Math.max(0, Number(cart[p.line]) || 0))
   const lines = products.flatMap(linesFor)
@@ -158,6 +167,12 @@ export default function App() {
       </section>}
       <section id="catalog">
         <nav aria-label="Категории">{groups.map(link)}</nav>
+        {detail ? <>
+          <div className="crumbs">{link(sections[0])} / {item?.name || 'Товар'}</div>
+          {item ? <ProductPage key={hash} item={item} options={linesFor(item)} initial={initial}
+            quantity={quantity} change={change} money={money}/> :
+            <p>{failed ? 'Каталог недоступен' : data ? 'Товар недоступен' : 'Загрузка…'}</p>}
+        </> : <>
         {!home && !searching && <div className="crumbs">
           {link(sections[0])} / {parent && <>{link([page.parent, parent.label])} / </>}{page.label}
         </div>}
@@ -173,13 +188,13 @@ export default function App() {
         {!searching && info[key] ? <p>{info[key]}</p> : <>
           <div className="grid">{visible.map(p => <ProductCard key={basket ? 'cart-' + p.line : p.id}
             item={p} basket={basket} quantity={quantity}
-            change={(v,delta) => setCart(old => ({ ...old, [v.line]: Math.max(0,
-              Math.min(v.stock, Math.min(v.stock, old[v.line] || 0) + delta)) }))}/>)}</div>
+            change={change}/>)}</div>
           {failed && <p>Каталог недоступен. <button onClick={() => location.reload()}>Повторить</button></p>}
           {!failed && !data && <p>Загрузка каталога…</p>}
           {data && !visible.length && <p>{basket ? 'Корзина пуста.' : 'В этом разделе пока нет товаров.'}
             <a href="#home" onClick={navigate}> Все товары</a></p>}
           {basket && count > 0 && <h3>Итого {money(visible.reduce((sum,p) => sum + quantity(p) * p.price_kopecks, 0))}</h3>}
+        </>}
         </>}
         <footer>{services.map(link)}<p>Оформление заказа пока недоступно</p></footer>
       </section>
