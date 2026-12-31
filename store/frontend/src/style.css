@@ -10,13 +10,17 @@ header { background: #17191e; color: white; padding: 14px 5%; gap: 4vw; font-wei
 form { flex: 1 }
 input { background: #363941; padding: 12px 18px; border-radius: 6px; width: 100%; color-scheme: dark }
 input::placeholder { color: #d3d4d7 }
-.hero { display: grid; place-content: center; height: 31vw; color: #17212b; text-align: center;
-  background: #e5ecf4 url(/demo/hero.webp) center 40% / cover no-repeat }
-h1 { margin: 0 0 1.8vw; font: 1000 3.9vw/.99 Arial; text-transform: uppercase;
-  letter-spacing: -.04em; transform: scaleX(.8); text-shadow: 0 1px 5px #fffa }
+.hero { position: relative; isolation: isolate; display: grid; place-content: center;
+  height: clamp(310px, 30vw, 560px); color: white; text-align: center; background: linear-gradient(155deg, #a4afb9, #647477 56%, #4f5c55) }
+.hero::before, .hero::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 39%;
+  background: url(/demo/work.webp) center 38% / cover; mask-image: linear-gradient(90deg, black 81%, transparent); z-index: -1 }
+.hero::after { left: auto; right: 0; background-image: url(/demo/tactical.webp);
+  mask-image: linear-gradient(-90deg, black 81%, transparent) }
+h1 { margin: 0 0 1.8vw; font: 1000 clamp(32px,4vw,82px)/.99 Arial; text-transform: uppercase;
+  letter-spacing: -.04em; transform: scaleX(.8); text-shadow: 0 2px 6px #17202599 }
 .hero div { justify-content: center; gap: 10px }
 .hero a { font-size: clamp(13px,1.15vw,20px); font-weight: bold; border-radius: 5px;
-  padding: 1vw .9vw; background: white; border: 2px solid white }
+  padding: 13px 1.3vw; background: #111b; border: 2px solid white }
 .hero a:first-child, .hero a:hover { background: #f66a09; border-color: #f66a09; color: #151515 }
 #catalog { width: min(90%,1500px); margin: auto }
 nav { gap: 3vw; border-bottom: 1px solid #ddd; overflow-x: auto }
@@ -37,7 +41,8 @@ footer { color: #62656a; padding: 36px 0; font-size: 13px }
 @media(max-width:760px) {
   header { flex-wrap: wrap; justify-content: space-between; gap: 14px }
   form { flex-basis: 100% }
-  .hero { height: auto; padding: 33.33vw 0 20px; background-size: 100% auto; background-position: top }
+  .hero { height: auto; padding: 40vw 0 20px }
+  .hero::before, .hero::after { width: 50%; height: 43vw; mask-image: linear-gradient(black 80%,transparent) }
   h1 { font-size: clamp(24px, 5vw, 32px); margin: 14px 0; transform: none }
   h1 br { display: none }
   .hero a { padding: 11px 9px }
