@@ -66,3 +66,22 @@ async def remove(key: str, db: DB):
     if used or await db.scalar(select(Category.key).where(Category.parent == key)):
         raise HTTPException(409, "Сначала перенесите товары и удалите подразделы")
     await db.delete(item)
+
+
+class BannerButton(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    label: str | None = Field(min_length=1, max_length=24)
+
+
+@router.patch("/{key}/banner")
+async def configure_banner(key: str, data: BannerButton, db: DB):
+    item = await db.get(Category, key)
+    if not item:
+        raise HTTPException(404, "Раздел не найден")
+    if data.label and not item.banner_label:
+        active = await db.scalars(select(Category).where(Category.banner_label.is_not(None)))
+        if len(active.all()) >= 2:
+            raise HTTPException(409, "На баннере уже есть две кнопки")
+    item.banner_label = data.label
+    await db.flush()
+    return item

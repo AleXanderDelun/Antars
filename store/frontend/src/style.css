@@ -10,13 +10,6 @@ header { background: #17191e; color: white; padding: 14px 5%; gap: 4vw; font-wei
 form { flex: 1 }
 input { background: #363941; padding: 12px 18px; border-radius: 6px; width: 100%; color-scheme: dark }
 input::placeholder { color: #d3d4d7 }
-/* Original 1448 × 1086 artwork: only rows 60–496 are the banner. */
-.hero { position: relative; aspect-ratio: 1448 / 437; overflow: hidden }
-.hero img { position: absolute; width: 100%; height: auto; top: -13.729977%; left: 0 }
-.hero a { position: absolute; top: 73%; transform: translateY(-50%);
-  width: 14.2%; height: 12%; min-height: 36px; left: 35.6% }
-.hero a + a { left: 50.5%; width: 13.7% }
-.hero a:focus-visible { outline: 2px solid white; box-shadow: 0 0 0 6px #17191e }
 #catalog { width: min(90%,1500px); margin: auto }
 nav { gap: 3vw; border-bottom: 1px solid #ddd; overflow-x: auto }
 nav a { white-space: nowrap; padding: 20px 0 16px; border-bottom: 3px solid transparent }
@@ -40,9 +33,6 @@ footer { color: #62656a; padding: 36px 0; font-size: 13px }
 
 .catalog-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; margin:24px 0; gap:14px }
 .catalog-head h2 { margin:0 }
-.audience { display:flex; padding:4px; background:#f0f1f2; border-radius:8px }
-.audience button { padding:10px clamp(10px,1.3vw,24px); font-size:14px; border-radius:5px }
-.audience button[aria-pressed=true] { background:#202329; color:white }
 article small { display:block; margin-top:14px; color:#64696e }
 article h3 { margin-top:5px }
 #catalog p button { text-decoration:underline }
@@ -141,7 +131,7 @@ dialog.zoom img { max-width:86vw; max-height:75dvh; display:block; margin:auto }
   nav a[href="#sale"] { width:fit-content }
 }
 @media(min-width:1100px) {
-  nav { grid-template-columns:1.1fr 1fr 1fr 1fr .65fr 1fr 1.45fr 1fr 1fr; gap:8px; font-size:clamp(14px,1.15vw,17px) }
+  nav { grid-template-columns:1.2fr 1fr .7fr 1fr 1.5fr 1fr .8fr; gap:8px; font-size:clamp(14px,1.15vw,17px) }
   nav a[href="#sale"] { padding-inline:10px }
 }
 @media(max-width:760px) {
@@ -185,3 +175,22 @@ article .favorite { position:absolute; top:8px; right:8px }
 .checkout [role=alert] { color:#a83211 }
 .receipt { border-left:5px solid #388346 }
 @media(max-width:760px) { .checkout { grid-template-columns:100%; gap:20px } }
+.hero { position:relative }
+.hero img { display:block; width:100%; height:auto }
+.hero-actions { position:absolute; inset:73% 0 auto; transform:translateY(-50%); display:flex; justify-content:center; gap:1vw }
+.hero-actions button { background:#15191dab; color:white; border:2px solid white; border-radius:6px;
+  min-height:clamp(40px,3.5vw,60px); width:14vw; font-weight:700; font-size:clamp(13px,1.25vw,22px);
+  overflow-wrap:anywhere; transition:background .16s,box-shadow .16s,transform .16s }
+.hero-actions button:first-child { background:#ee6500; border-color:#ee6500 }
+.hero-actions button:is(:hover,:focus-visible) { background:#ff8a28; border-color:white; color:#16191d;
+  box-shadow:0 0 16px #ff842c99; transform:translateY(-2px) }
+.tiles > div { display:grid; grid-template-columns:repeat(4,1fr); gap:1vw }
+.tiles a { position:relative; overflow:hidden; aspect-ratio:var(--w)/155; border-radius:7px; background:#e9e9ea }
+.tiles img { position:absolute; width:calc(144800% / var(--w)); left:calc(-100% * var(--x) / var(--w));
+  top:calc(-57000% / 155); max-width:none }
+.tiles a:hover { box-shadow:0 0 0 2px #f66a09 }
+@media(max-width:900px) {
+  .hero-actions { position:static; transform:none; padding:10px 5%; background:#191c20 }
+  .hero-actions button { width:48%; min-height:44px }
+  .tiles > div { grid-template-columns:repeat(2,1fr); gap:10px }
+}

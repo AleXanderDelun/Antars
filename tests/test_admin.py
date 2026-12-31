@@ -297,3 +297,21 @@ def test_reject_stale_price_and_rollback(client, buyer):
     assert buyer.post("/api/orders", json=body).status_code == 409
     assert client.get("/api/products").json()[0]["reserved"] == 0
     assert client.get("/api/orders").json() == []
+
+
+def test_banner_buttons(client):
+    url = "/api/categories"
+    assert client.patch(url + "/work/banner", json={"label": None}).status_code == 401
+    login(client)
+    keys = [client.post(url, json={"name": name}).json()["key"] for name in ("А", "Б", "В")]
+
+    def set_label(i, label):
+        return client.patch(f"{url}/{keys[i]}/banner", json={"label": label})
+
+    assert set_label(0, " ").status_code == 422
+    assert set_label(0, " Куртки ").json()["banner_label"] == "Куртки"
+    assert set_label(1, "Обувь").status_code == 200
+    assert set_label(2, "СИЗ").status_code == 409
+    assert set_label(0, None).json()["banner_label"] is None
+    assert set_label(2, "СИЗ").status_code == 200
+    assert len(client.get(url).json()) == 3

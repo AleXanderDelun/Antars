@@ -3,9 +3,8 @@ import { money, Price, Favorite, Heart, useFavorites } from './Shopping'
 import { demos, ProductImage } from './Demo'
 import ProductPage from './ProductPage'
 import React, { useEffect, useRef, useState } from 'react'
-import { banners, navigation, services } from './catalog'
+import { navigation, services } from './catalog'
 
-const audiences = ['Все', 'Мужчины', 'Женщины']
 
 function label(option) {
   return [option.size && 'Размер ' + option.size, option.height && 'Рост ' + option.height,
@@ -78,7 +77,7 @@ export default function App() {
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
   const [hash, setKey] = useState(location.hash.slice(1))
-  const { routes, sections, groups, matches } = navigation(data?.categories || [])
+  const { routes, sections, groups, matches, buttons } = navigation(data?.categories || [])
   const key = routes.has(hash) ? hash : 'home'
   const products = data?.products || []
   useEffect(() => {
@@ -90,7 +89,6 @@ export default function App() {
       setData(result)
     }).catch(() => setFailed(true))
   }, [])
-  const [audience, setAudience] = useState(0)
   const [query, setQuery] = useState('')
   const [receipt, setReceipt] = useState(null)
   function complete(result, purchased) {
@@ -118,7 +116,6 @@ export default function App() {
   function navigate() {
     menu.current?.close()
     setKey(location.hash.slice(1))
-    setAudience(0)
     setQuery('')
     window.scrollTo(0, 0)
   }
@@ -134,7 +131,7 @@ export default function App() {
 
   const page = routes.get(key)
   const parent = routes.get(page.parent)
-  const subs = parent?.children || page.children
+  const subs = page.children?.length ? page.children : parent?.children
   const searching = Boolean(query.trim())
   const detail = !searching && hash.startsWith('product/')
   const [, productId, initial] = hash.split('/')
@@ -153,7 +150,6 @@ export default function App() {
   const savings = lines.reduce((sum,p) => sum + quantity(p) * ((p.old_price_kopecks ?? p.price_kopecks) - p.price_kopecks), 0)
   const visible = (basket ? lines : products).filter(p => {
     if (basket) return quantity(p) > 0
-    if (audience && p.audience && audience !== p.audience) return false
     if (!searching && key === 'favorites') return favorites.ids.has(p.id)
     if (!searching) return matches(p, key)
     const labels = [...routes.keys()].filter(k => k !== 'home' && matches(p, k)).map(k => routes.get(k).label)
@@ -172,7 +168,7 @@ export default function App() {
       <button className="open" onClick={() => menu.current.showModal()}>☰ Каталог</button>
       <form role="search" onSubmit={e => e.preventDefault()}>
         <input type="search" placeholder="Поиск по товарам" aria-label="Поиск по товарам"
-          value={query} onChange={e => { setAudience(0); setQuery(e.target.value) }}/>
+          value={query} onChange={e => { setQuery(e.target.value) }}/>
       </form>
       <a href="#favorites" className="saved" aria-label={'Избранное (' + saved.length + ')'}
         onClick={() => { if (hash === 'favorites') navigate() }}>
@@ -193,11 +189,20 @@ export default function App() {
     </dialog>
     <main>
       {home && <section className="hero" aria-label="Экипировка для любых условий">
-        <img src="/demo/antars.webp" width="1448" height="1086"
+        <img src="/demo/banner.webp" width="1448" height="437"
           alt="Экипировка для любых условий" fetchPriority="high"/>
-        {banners.map(([id, label]) => <a key={id} href={'#' + id} aria-label={label}/>)}
+        {buttons.length > 0 && <div className="hero-actions">
+          {buttons.map(([id,label]) => <button key={id} onClick={() => { location.hash = id }}>{label}</button>)}
+        </div>}
       </section>}
       <section id="catalog">
+        {home && <section className="tiles">
+          <h2>Категории</h2>
+          <div>{[['clothing',33,343], ['shoes',390,327], ['ppe',730,327], ['accessories',1073,343]]
+            .map(([id,x,width]) => <a key={id} href={'#' + id} style={{'--x':x,'--w':width}}>
+              <img src="/demo/antars.webp" alt={routes.get(id)?.label || id}/>
+            </a>)}</div>
+        </section>}
         <nav aria-label="Категории">{groups.map(link)}</nav>
         {detail ? <>
           <div className="crumbs">{link(sections[0])} / {item?.name || 'Товар'}</div>
@@ -210,11 +215,6 @@ export default function App() {
         </div>}
         <div className="catalog-head">
           <h2>{searching ? 'Результаты поиска' : home ? 'Все товары' : page.label}</h2>
-          {(searching || (!basket && !info[key] && !['men','women','kids'].includes(page.parent || key))) &&
-            <div className="audience" role="group" aria-label="Для кого">
-              {audiences.map((label, i) => <button key={i} aria-pressed={i === audience}
-                onClick={() => setAudience(i)}>{label}</button>)}
-            </div>}
         </div>
         {!searching && subs?.length > 0 && <div className="sub">{subs.map(link)}</div>}
         {!searching && info[key] ? <p>{info[key]}</p> : <>

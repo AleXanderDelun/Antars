@@ -10,6 +10,7 @@ class Category(Base):
     name: Mapped[str] = mapped_column(String(90))
     parent: Mapped[str | None] = mapped_column(ForeignKey("categories.key"))
     position: Mapped[int]
+    banner_label: Mapped[str | None] = mapped_column(String(24))
 
 
 product_categories = Table(

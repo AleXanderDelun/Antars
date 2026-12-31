@@ -4,7 +4,34 @@ export function Sections({ rows, refresh, request, run, busy }) {
   const [parent, setParent] = useState('')
   const roots = rows.filter(c => !c.parent && !['work','military'].includes(c.key))
   const options = rows.filter(c => parent ? c.parent === parent : roots.includes(c))
+  const buttons = rows.filter(c => c.banner_label)
+  const available = rows.filter(c => !c.banner_label)
+  const [target, setTarget] = useState('')
+  const selected = available.find(c => c.key === target) || available[0]
+  function saveButton(key, label) {
+    run(async () => {
+      await request('categories/' + key + '/banner', 'PATCH', { label })
+      await refresh()
+    })
+  }
   return <article>
+    <h2>Кнопки на баннере</h2>
+    <p>До двух кнопок. При удалении кнопки раздел остаётся в каталоге.</p>
+    {buttons.map(c => <div className="section-row" key={c.key}>
+      <b>{c.banner_label} → {c.name}</b>
+      <button className="link" disabled={busy} onClick={() => saveButton(c.key, null)}>Удалить кнопку</button>
+    </div>)}
+    {buttons.length < 2 && selected && <form onSubmit={e => {
+      e.preventDefault()
+      saveButton(selected.key, e.currentTarget.elements.caption.value)
+    }}>
+      <label>Раздел<select value={selected.key} onChange={e => setTarget(e.target.value)}>
+        {available.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}
+      </select></label>
+      <label>Текст кнопки<input key={selected.key} name="caption" required maxLength={24}
+        defaultValue={selected.name.slice(0,24)}/></label>
+      <button disabled={busy}>Добавить кнопку</button>
+    </form>}
     <h2>Категории и профессии</h2>
     <label>Уровень каталога
       <select value={parent} onChange={e => setParent(e.target.value)}>
