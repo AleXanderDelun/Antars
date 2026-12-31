@@ -1,59 +1,46 @@
 import asyncio
-import secrets
 from collections import deque
 from time import monotonic
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import APIRouter, Depends, HTTPException, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from core.database import get_session
-from core.models import Administrator
+from admin.dependencies import AdminToken, DB
+from core.config import settings
+from core.crud import sessions
 
 router = APIRouter()
 hasher = PasswordHasher()
-sessions: dict[str, float] = {}
 attempts: deque[float] = deque()
 
 
 class Login(BaseModel):
-    password: str = Field(min_length=1, max_length=128)
-
-
-async def require_token(auth: HTTPAuthorizationCredentials | None = Depends(HTTPBearer(auto_error=False))):
-    if not auth or sessions.get(auth.credentials, 0) <= monotonic():
-        raise HTTPException(401, "Войдите в панель")
-    return auth.credentials
+    model_config = ConfigDict(extra="forbid")
+    password: SecretStr = Field(min_length=1, max_length=128)
 
 
 @router.post("/login")
-async def login(data: Login, response: Response, db: AsyncSession = Depends(get_session)):
+async def login(data: Login, response: Response, db: DB):
     now = monotonic()
     while attempts and attempts[0] <= now - 60:
         attempts.popleft()
     if len(attempts) >= 5:
         raise HTTPException(429, "Повторите вход через минуту")
     attempts.append(now)
-    admin = await db.get(Administrator, 1)
-    if not admin:
+    stored = await sessions.password_hash(db, 1)
+    if not stored:
         raise HTTPException(503, "Создайте администратора через main.py")
     try:
-        await asyncio.to_thread(hasher.verify, admin.password_hash, data.password)
+        await asyncio.to_thread(hasher.verify, stored, data.password.get_secret_value())
     except VerifyMismatchError:
         raise HTTPException(401, "Неверный пароль") from None
     attempts.clear()
-    for key, expiry in list(sessions.items()):
-        if expiry <= monotonic():
-            del sessions[key]
-    token = secrets.token_urlsafe(32)
-    sessions[token] = monotonic() + 8 * 3600
     response.headers["Cache-Control"] = "no-store"
-    return {"token": token}
+    return {"token": await sessions.issue(db, 1, settings.admin_session_seconds)}
 
 
 @router.post("/logout", status_code=204)
-async def logout(token: str = Depends(require_token)):
-    sessions.pop(token, None)
+async def logout(token: AdminToken, db: DB):
+    await sessions.revoke(db, token)

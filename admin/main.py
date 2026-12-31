@@ -4,7 +4,9 @@ from pathlib import Path
 import uvicorn
 from alembic import command
 from alembic.config import Config
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -16,6 +18,14 @@ from core.frontend import build
 root = Path(__file__).resolve().parent
 frontend = root / "frontend"
 app = FastAPI(title="Антарс — администрирование", lifespan=lifespan, openapi_url=None)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Never echo submitted credentials or raw input in validation responses.
+    return JSONResponse(status_code=422, content={"detail": "Проверьте поля формы"})
+
+
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 app.include_router(auth.router, prefix="/api")
 app.include_router(products.router, prefix="/api")

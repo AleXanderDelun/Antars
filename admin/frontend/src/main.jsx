@@ -14,6 +14,7 @@ function Brand() {
 
 function App() {
   const [token, setToken] = useState(sessionStorage.getItem('token'))
+  const [archive, setArchive] = useState(false)
   const [items, setItems] = useState(null)
   const [search, setSearch] = useState('')
   const [edit, setEdit] = useState(null)
@@ -25,6 +26,7 @@ function App() {
     sessionStorage.removeItem('token')
     setToken(null)
     setItems(null)
+    setArchive(false)
     setEdit(null)
     setSearch('')
   }
@@ -49,10 +51,28 @@ function App() {
   }
 
   function load() {
-    return run(async () => setItems(await request('products')))
+    return run(async () => {
+      const rows = []
+      let page
+      do {
+        const cursor = rows.length ? '&before=' + rows.at(-1).id : ''
+        page = await request('products?archived=' + archive + '&limit=100' + cursor)
+        rows.push(...page)
+      } while (page.length === 100)
+      setItems(rows)
+    })
   }
 
-  useEffect(() => { if (token) load() }, [token])
+  function changeArchive(item) {
+    if (!archive && !window.confirm('Перенести «' + item.name + '» в архив?')) return
+    run(async () => {
+      const path = 'products/' + item.id + (archive ? '/restore' : '') + '?version=' + item.version
+      await request(path, archive ? 'POST' : 'DELETE')
+      setItems(items.filter(row => row.id !== item.id))
+    })
+  }
+
+  useEffect(() => { if (token) load() }, [token, archive])
   useEffect(() => { if (edit) dialog.current.showModal() }, [edit])
 
   function login(event) {
@@ -72,7 +92,7 @@ function App() {
     const body = { sku, name, price_kopecks: Number(rubles + cents.padEnd(2, '0')), stock: Number(stock) }
     run(async () => {
       const item = edit.id
-        ? await request('products/' + edit.id, 'PUT', body)
+        ? await request('products/' + edit.id, 'PUT', { ...body, version: edit.version })
         : await request('products', 'POST', body)
       setItems(edit.id ? items.map(p => p.id === item.id ? item : p) : [item, ...items])
       setEdit(null)
@@ -103,8 +123,12 @@ function App() {
     </div></header>
     <main className="wrap">
       <section>
-        <h1>Товары <small>{items?.length}</small></h1>
-        <button disabled={busy || !items} onClick={() => setEdit({})}>+ Добавить товар</button>
+        <h1>{archive ? 'Архив' : 'Товары'} <small>{items?.length}</small></h1>
+        <div>
+        <button className="link" disabled={busy} onClick={() => {
+          setItems(null); setSearch(''); setArchive(!archive)
+        }}>{archive ? 'К товарам' : 'Архив'}</button>
+        {!archive && <button disabled={busy || !items} onClick={() => setEdit({})}>+ Добавить товар</button>}</div>
       </section>
       {!edit && warning}
       {!items ? (error ? <button onClick={load}>Повторить</button> : <p>Загрузка…</p>) :
@@ -112,14 +136,19 @@ function App() {
           <input type="search" aria-label="Поиск" placeholder="Поиск по названию или артикулу"
             value={search} onChange={e => setSearch(e.target.value)}/>
           {shown.length === 0 ? <div className="empty">
-            <h2>{items.length ? 'Ничего не найдено' : 'В каталоге пока нет товаров'}</h2>
-            {items.length ? 'Попробуйте другой запрос.' : 'Добавьте первый товар, чтобы указать цену и остаток.'}
+            <h2>{items.length ? 'Ничего не найдено' : archive ? 'Архив пуст' : 'В каталоге пока нет товаров'}</h2>
+            {items.length ? 'Попробуйте другой запрос.' : archive ? 'Здесь появятся снятые с продажи товары.' : 'Добавьте первый товар, чтобы указать цену и остаток.'}
           </div> : <div className="scroll"><table>
             <thead><tr><th>Название</th><th>Артикул</th><th>Цена</th><th>Остаток</th><th/></tr></thead>
             <tbody>{shown.map(p => <tr key={p.id}>
               <td>{p.name}</td><td>{p.sku}</td><td>{currency.format(p.price_kopecks / 100)}</td>
               <td><span className={p.stock ? 'stock' : 'zero'}>{p.stock} шт.</span></td>
-              <td><button className="link" onClick={() => setEdit(p)}>Изменить</button></td>
+              <td>
+                {!archive && <button disabled={busy} className="link" onClick={() => setEdit(p)}>Изменить</button>}
+                <button disabled={busy} className="link" onClick={() => changeArchive(p)}>
+                  {archive ? 'Восстановить' : 'В архив'}
+                </button>
+              </td>
             </tr>)}</tbody>
           </table></div>}
         </article>}

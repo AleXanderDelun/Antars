@@ -2,13 +2,13 @@ from getpass import getpass
 
 from argon2 import PasswordHasher
 
-from core.database import Session, engine
+from core.database import db_assist
 from core.models import Administrator
 
 
 async def setup():
     try:
-        async with Session() as db:
+        async with db_assist.session_factory() as db:
             if await db.get(Administrator, 1):
                 return
             password = getpass("Задайте пароль администратора (12–128 символов): ")
@@ -19,4 +19,4 @@ async def setup():
             db.add(Administrator(id=1, password_hash=PasswordHasher().hash(password)))
             await db.commit()
     finally:
-        await engine.dispose()
+        await db_assist.dispose()

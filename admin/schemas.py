@@ -14,6 +14,11 @@ class ProductInput(BaseModel):
         return value.upper() if isinstance(value, str) else value
 
 
-class ProductView(ProductInput):
+class ProductUpdate(ProductInput):
+    version: int = Field(ge=1)
+
+
+class ProductView(ProductUpdate):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    archived: bool

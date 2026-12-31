@@ -2,7 +2,7 @@ import asyncio
 
 from alembic import context
 
-from core.database import engine
+from core.database import db_assist
 from core.models import Base
 
 
@@ -14,10 +14,10 @@ def migrate(connection):
 
 async def run():
     try:
-        async with engine.connect() as connection:
+        async with db_assist.engine.connect() as connection:
             await connection.run_sync(migrate)
     finally:
-        await engine.dispose()
+        await db_assist.dispose()
 
 
 asyncio.run(run())

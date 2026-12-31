@@ -38,7 +38,6 @@ def client(tmp_path):
     finally:
         app.dependency_overrides.clear()
         auth.attempts.clear()
-        auth.sessions.clear()
         asyncio.run(engine.dispose())
 
 
@@ -64,6 +63,75 @@ def test_products(client):
     assert res.json()["sku"] == "АН-01"
     assert client.post("/api/products", json={**ITEM, "sku": "АН-01"}).status_code == 409
     url = f"/api/products/{res.json()['id']}"
-    assert client.put(url, json={**ITEM, "stock": -1}).status_code == 422
-    assert client.put(url, json={**ITEM, "stock": 0}).status_code == 200
+    assert client.put(url, json={**ITEM, "version": 1, "stock": -1}).status_code == 422
+    assert client.put(url, json={**ITEM, "version": 1, "stock": 0}).status_code == 200
     assert client.get("/api/products").json()[0]["stock"] == 0
+
+
+def test_archive_and_conflicts(client):
+    login(client)
+    item = client.post("/api/products", json=ITEM).json()
+    path = f"/api/products/{item['id']}"
+    assert client.get(path).json() == item
+    update = {**ITEM, "stock": 1, "version": item["version"]}
+    assert client.put(path, json=update).json()["version"] == 2
+    assert client.put(path, json=update).status_code == 409
+    assert client.delete(path + "?version=1").status_code == 409
+    assert client.delete(path + "?version=2").json()["archived"]
+    assert client.get("/api/products").json() == []
+    assert client.get("/api/products?archived=true").json()[0]["version"] == 3
+    assert not client.post(path + "/restore?version=3").json()["archived"]
+    assert client.get(path).json()["stock"] == 1
+    assert client.get("/api/products/999").status_code == 404
+
+
+def test_rejected_fields_and_paging(client):
+    login(client)
+    for field in ("id", "archived", "version", "admin_id"):
+        assert client.post("/api/products", json={**ITEM, field: 1}).status_code == 422
+    for sku in ("sku1", "sku2"):
+        assert client.post("/api/products", json={**ITEM, "sku": sku}).status_code == 201
+    newest = client.get("/api/products?limit=1").json()[0]
+    assert newest["sku"] == "SKU2"
+    assert client.get(f"/api/products?before={newest['id']}").json()[0]["sku"] == "SKU1"
+    assert client.get("/api/products?limit=101").status_code == 422
+
+
+def test_expiration(client, monkeypatch):
+    from core.crud import sessions
+
+    login(client)
+    monkeypatch.setattr(sessions, "time", lambda: 10**11)
+    assert client.get("/api/products").status_code == 401
+    assert client.delete("/api/products/1?version=1").status_code == 401
+
+
+def test_password_not_echoed_and_session_hashed(client, tmp_path):
+    import sqlite3
+    from core.crud.sessions import digest
+
+    invalid = "sensitive" * 20
+    result = client.post("/api/login", json={"password": invalid})
+    assert result.status_code == 422 and invalid not in result.text
+    login(client)
+    token = client.headers["Authorization"].split()[1]
+    with sqlite3.connect(tmp_path / "test.db") as db:
+        assert db.execute("SELECT token_hash FROM admin_sessions").fetchall() == [(digest(token),)]
+        assert client.post("/api/logout").status_code == 204
+        assert db.execute("SELECT count(*) FROM admin_sessions").fetchone() == (0,)
+
+
+def test_rolls_back_after_flush(client, monkeypatch):
+    from fastapi import HTTPException
+    from core.crud import products
+
+    login(client)
+    save = products.save
+
+    async def fail_after_write(db, item):
+        await save(db, item)
+        raise HTTPException(409, "Test rollback")
+
+    monkeypatch.setattr(products, "save", fail_after_write)
+    assert client.post("/api/products", json=ITEM).status_code == 409
+    assert client.get("/api/products").json() == []
