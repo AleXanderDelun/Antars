@@ -19,10 +19,9 @@ from alembic.config import Config
 from dotenv import dotenv_values, set_key
 from sqlalchemy import JSON, Integer, inspect, null, select, text, func, or_
 from sqlalchemy.engine import URL, make_url
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from core.config import ROOT, settings
-from core.database import DatabaseDriver
+from core.database import DatabaseAssistant
 from core.models import Base, Product
 from core.models.product import Variant
 
@@ -256,15 +255,14 @@ async def transfer(backup: Path, target_url: URL):
     with TemporaryDirectory(prefix="antars-sqlite-") as workdir:
         working = Path(workdir) / "working.db"
         shutil.copyfile(backup, working)
-        source = DatabaseDriver(URL.create("sqlite+aiosqlite", database=str(working)))
+        source = DatabaseAssistant(URL.create("sqlite+aiosqlite", database=str(working)))
         try:
             async with source.engine.begin() as conn:
                 await conn.run_sync(upgrade)
                 await conn.run_sync(check_schema)
-            target = create_async_engine(target_url, hide_parameters=True, pool_pre_ping=True,
-                                         connect_args={"timeout": 5})
+            target = DatabaseAssistant(target_url, transient=True, connect_timeout=5)
             try:
-                async with source.engine.connect() as src, target.begin() as dest:
+                async with source.engine.connect() as src, target.engine.begin() as dest:
                     if await dest.scalar(text("SELECT current_schema()")) != "public":
                         raise TransferError("Схема подключения PostgreSQL должна быть public.")
                     await dest.execute(text("SET LOCAL search_path TO public"))

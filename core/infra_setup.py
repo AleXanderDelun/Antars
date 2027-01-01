@@ -62,5 +62,5 @@ def run():
         raise SystemExit(str(error)) from None
     print(f".env: добавлено параметров — {n}. Существующие параметры сохранены.")
     print("Почта автоматически не включается.")
-    print("Если PostgreSQL уже запущен, настройте POSTGRES_PORT, POSTGRES_USER, POSTGRES_DB и POSTGRES_PASSWORD в .env.")
+    print("Если PostgreSQL уже запущен: uv run main.py db-init --port 5432 --admin-user shop_admin (укажите свой логин администратора).")
     print("Только для новой отдельной базы: docker compose --profile postgres up -d postgres")

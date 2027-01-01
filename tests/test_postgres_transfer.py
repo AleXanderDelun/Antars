@@ -13,7 +13,7 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from core.database import DatabaseDriver
+from core.database import DatabaseAssistant
 from core.models import Administrator, Base, BusinessRequest, Category, Customer, Order, Product
 from core.models.product import Variant
 from core.postgres_transfer import (
@@ -82,7 +82,7 @@ def test_switch_env_only_after_success(tmp_path):
 
 async def seed(path: Path):
     # Build via real migration history, not metadata.create_all.
-    driver = DatabaseDriver(URL.create("sqlite+aiosqlite", database=str(path)))
+    driver = DatabaseAssistant(URL.create("sqlite+aiosqlite", database=str(path)))
     try:
         async with driver.engine.begin() as conn:
             await conn.run_sync(upgrade)
@@ -133,8 +133,8 @@ def test_copy_and_verify_sqlite(tmp_path):
     async def test():
         source_path = tmp_path / "source.db"
         await seed(source_path)
-        source = DatabaseDriver(URL.create("sqlite+aiosqlite", database=str(source_path)))
-        target = DatabaseDriver(URL.create("sqlite+aiosqlite", database=str(tmp_path/"target.db")))
+        source = DatabaseAssistant(URL.create("sqlite+aiosqlite", database=str(source_path)))
+        target = DatabaseAssistant(URL.create("sqlite+aiosqlite", database=str(tmp_path/"target.db")))
         try:
             async with target.engine.begin() as conn:
                 await conn.run_sync(upgrade)
@@ -172,7 +172,7 @@ def test_real_postgres_transfer(tmp_path):
             from alembic import command
             from alembic.config import Config
             from core.config import ROOT
-            driver = DatabaseDriver(URL.create("sqlite+aiosqlite", database=str(path)))
+            driver = DatabaseAssistant(URL.create("sqlite+aiosqlite", database=str(path)))
             def downgrade(connection):
                 config = Config(str(ROOT / "alembic.ini"))
                 config.attributes["connection"] = connection

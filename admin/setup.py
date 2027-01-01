@@ -9,7 +9,7 @@ from core.models import Administrator
 
 async def setup():
     try:
-        async with db_assist.session_factory() as db:
+        async with db_assist.transaction() as db:
             if await db.get(Administrator, 1):
                 return
             password = getpass("Задайте пароль администратора (12–128 символов): ")
@@ -22,6 +22,5 @@ async def setup():
             if db.get_bind().dialect.name == "postgresql":
                 await db.execute(text("SELECT setval(pg_get_serial_sequence('administrators','id'), "
                                       "(SELECT max(id) FROM administrators))"))
-            await db.commit()
     finally:
         await db_assist.dispose()
