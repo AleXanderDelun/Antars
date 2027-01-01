@@ -1,0 +1,129 @@
+* { box-sizing: border-box }
+body { margin: 0; color: #202620; background: #f3f4f1; font: 16px/1.45 Arial, sans-serif }
+header { background: #202421; color: white }
+.wrap { width: min(1120px, 92%); margin: auto }
+.brand, header .wrap, section { display: flex; align-items: center; gap: 12px }
+.brand { font-weight: 900; letter-spacing: .07em; font-size: 21px }
+header .wrap { height: 74px; gap: 32px }
+header span { color: #c3c6c2; font-size: 14px }
+header button { margin-left: auto }
+section { justify-content: space-between; margin: 44px 0 22px }
+h1, h2 { margin: 0; letter-spacing: -.035em }
+h1 { font-size: clamp(24px, 4vw, 36px) }
+small { color: #70746d; font-size: .6em }
+button, input { font: inherit; border-radius: 8px; padding: 12px 16px }
+button { border: none; background: #ff802e; color: #201b14; font-weight: bold; cursor: pointer; font-size: 15px }
+button:hover { filter: brightness(.94) }
+button:disabled { opacity: .6; cursor: wait }
+.link { background: transparent; color: inherit; font-weight: 500 }
+.link:hover { text-decoration: underline }
+input { display: block; border: 1px solid #d6d9d4; width: 100%; background: white; color: inherit; font-size: 16px }
+:focus-visible { outline: 2px solid #eb7020; outline-offset: 2px }
+article, form { background: white; border-radius: 16px; border: 1px solid #e1e4dc }
+article { padding: 22px }
+article input { max-width: 420px; margin-bottom: 20px }
+.empty { padding: 10vh 0; text-align: center; color: #62685f }
+.empty h2 { color: #222820; margin-bottom: 8px }
+.scroll { overflow: auto }
+table { width: 100%; text-align: left; border-collapse: collapse }
+td, th { padding: 14px; white-space: nowrap; border-bottom: 1px solid #eee }
+td:first-child, td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; min-width: 125px }
+td:first-child { font-weight: bold; width: 37% }
+td:last-child { text-align: right }
+th { background: #f6f7f5; color: #596059; font-size: 14px }
+.stock, .zero { border-radius: 16px; padding: 5px 10px; font-size: 14px }
+.stock { color: #216040; background: #e6f4ea }
+.zero { color: #973c20; background: #fff0e6 }
+.login { display: grid; min-height: 100svh; place-items: center; background: #202421 }
+.login h1 { margin-top: 30px }
+.login button { width: 100%; margin-top: 24px }
+form { padding: clamp(22px, 5vw, 38px); width: min(430px, 92vw) }
+label { display: block; font-size: 14px; margin-top: 16px }
+label input { margin-top: 5px }
+dialog { border: none; border-radius: 16px; padding: 0 }
+dialog::backdrop { background: #10150fd0 }
+form section { margin: 24px 0 0 }
+[role=alert] { color: #a92c16 }
+@media(max-width:600px) {
+  header span { display: none }
+  article { padding: 10px }
+  section { margin-top: 24px }
+  button { padding: 12px 10px }
+}
+select { display:block; font:inherit; width:100%; padding:11px; border:1px solid #d6d9d4; background:white; border-radius:8px; margin-top:5px }
+details { margin-top:18px }
+details[open] { max-height:240px; overflow:auto }
+summary { cursor:pointer; font-weight:bold }
+input[type=checkbox] { display:inline; width:auto; margin:0 10px 0 0; accent-color:#cc5000 }
+.child { padding-left:22px }
+article .new-section, .section-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 0; width:100%; border:0; border-bottom:1px solid #eee }
+.section-row b { margin-right:auto }
+.section-row img { object-fit:contain }
+.new-section input { margin:0 }
+dialog { max-height:90dvh; overflow:auto }
+dialog form { width:min(660px,90vw) }
+fieldset { min-width:0; border:1px solid #d6d9d4; border-radius:10px; margin:18px 0 0; padding:14px }
+legend { font-weight:bold }
+.option { display:grid; grid-template-columns:1fr 1fr 1.3fr 1fr 32px; gap:8px; align-items:end; margin-bottom:14px }
+.option.attr { grid-template-columns:1fr 1.3fr 32px }
+.option label { margin:0; min-width:0 }
+.option input, .option button { padding:9px 5px }
+.option button { font-size:20px }
+input[readonly] { background:#f3f4f1 }
+@media(max-width:580px) {
+  .option, .option.attr { grid-template-columns:1fr 1fr; border-bottom:1px solid #ddd }
+  .option button { grid-column:2; justify-self:end }
+  dialog form { padding:16px }
+}
+textarea { display:block; font:inherit; width:100%; margin-top:5px; padding:12px; resize:vertical; border:1px solid #d6d9d4; border-radius:8px }
+.orders details { max-height:none; border-top:1px solid #ddd; padding:15px 0; overflow-wrap:anywhere }
+.orders section { margin:15px 0 }
+.orders select { max-width:340px }
+.orders summary { line-height:1.7 }
+.section-row .cover-upload { cursor:pointer; position:relative; overflow:hidden; font-weight:600 }
+.cover-upload input { position:absolute; inset:0; opacity:0; cursor:pointer; margin:0 }
+.cover-upload:focus-within { outline:2px solid #ec7300 }
+.color-cover { display:flex; align-items:center; gap:16px }
+.color-cover label { flex:1; min-width:0; overflow-wrap:anywhere }
+.color-cover img { object-fit:contain }
+article > select { max-width:100%; margin-bottom:18px }
+.commerce-form { padding:16px; margin:12px 0 20px; border:1px solid #e1e4dc; border-radius:10px }
+.commerce-row { display:flex; flex-wrap:wrap; gap:12px }
+.commerce-row label { flex:1 1 175px; min-width:0 }
+.commerce-form input,.commerce-form select,.commerce-form textarea { margin-bottom:0; max-width:100% }
+.commerce-form p { font-size:14px; color:#535852 }
+.business-admin details { padding:14px 0;border-bottom:1px solid #ddd }
+.business-admin summary { cursor:pointer;font-weight:600 }
+.business-price { display:flex;flex-wrap:wrap;gap:12px;align-items:center;border-bottom:1px solid #ddd }
+.business-price p { flex:1 1 200px;overflow-wrap:anywhere }
+.business-price label { flex:0 1 190px }
+.admin-nav { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:24px 0; padding:8px; background:white; border:1px solid #e1e4dc; border-radius:12px }
+.admin-nav button { padding:10px 12px }
+main.wrap { padding-bottom:40px }
+.back-tools { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:12px 0 20px; padding:0; border:0; width:100% }
+.back-tools input,.back-tools select { margin:0; max-width:100% }
+.back-tools label { margin:0; min-width:100px }
+.back-tools label input,.back-tools label select { margin-top:5px }
+.back-tools > input { flex:1 1 200px }
+.excel-upload { padding:12px 16px; border:1px solid #d6d9d4; border-radius:8px; position:relative; overflow:hidden; cursor:pointer; font-weight:bold }
+.excel-upload input { position:absolute; inset:0; margin:0; opacity:0; cursor:pointer }
+.excel-upload:focus-within { outline:2px solid #eb7020 }
+.metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:18px 0 28px }
+.metrics > div { background:#f6f7f5; padding:18px; border:1px solid #e1e4dc; border-radius:10px; display:flex; flex-direction:column; gap:10px }
+.metrics span,.chart-caption,.chart-axis { color:#596059; font-size:14px }
+.metrics strong { font-size:clamp(23px,3vw,31px); overflow-wrap:anywhere; letter-spacing:-.03em }
+.dashboard section { margin:0 }
+.dashboard section .back-tools { width:auto }
+.bar-chart { display:flex; align-items:end; gap:2px; height:194px; padding:0 6px; border-bottom:1px solid #aeb5ab; background:repeating-linear-gradient(to top,#e8ebe6 0 1px,transparent 1px 48px) }
+.chart-col { height:100%; flex:1; min-width:0; display:flex; align-items:end; justify-content:center }
+.chart-col i { background:#d56d27; width:100%; max-width:22px; border-radius:3px 3px 0 0 }
+.chart-col:hover i { background:#81500f }
+.chart-axis { display:flex; justify-content:space-between; margin:9px 0 24px }
+.dashboard-bottom { display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:25px }
+.metric-row { display:flex; align-items:start; justify-content:space-between; gap:16px; border-bottom:1px solid #eee; padding:0 0 10px }
+.metric-row b { flex-shrink:0 }
+article h3 { margin:0 0 8px }
+article .commerce-form { width:min(100%,660px) }
+.commerce-form > button { margin-top:16px }
+article td small { font-size:.8em }
+@media(max-width:600px){ .dashboard section { align-items:start; flex-wrap:wrap } .dashboard .back-tools { margin-top:0 } .admin-nav { margin:14px 0 } .metrics { grid-template-columns:1fr 1fr } .metrics > div { padding:10px } .metrics strong { font-size:21px } .warehouse .back-tools label { flex:1 1 140px } }

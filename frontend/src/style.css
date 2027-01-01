@@ -1,8 +1,0 @@
-body { margin: 0; background: #202421; color: #faf9f4; font-family: Arial, sans-serif; }
-header { display: flex; align-items: center; gap: 2rem; padding: 24px 7vw; border-bottom: 1px solid #ffffff30; }
-strong { font-size: 24px; letter-spacing: .07em; }
-main { padding: 16vh 7vw 8vh; }
-p, h1 span { color: #ff892e; }
-p { text-transform: uppercase; letter-spacing: .15em; font-weight: bold; }
-h1 { font-size: clamp(32px, 8vw, 125px); line-height: .96; letter-spacing: -.055em; margin: .4em 0; }
-main div { font-size: clamp(18px, 2vw, 26px); color: #c6cbc7; }
