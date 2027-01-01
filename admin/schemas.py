@@ -28,6 +28,7 @@ class ProductInput(BaseModel):
     published: bool = False
     variants: list[Option] = Field(default_factory=list, max_length=200)
     attributes: list[Detail] = Field(default_factory=list, max_length=50)
+    size_guide: list[Detail] = Field(default_factory=list, max_length=100)
 
     @model_validator(mode="after")
     def check_options(self):
@@ -35,6 +36,8 @@ class ProductInput(BaseModel):
             price = (self.price_kopecks * (100 - self.discount_percent) + 50) // 100
             if not 0 < price < self.price_kopecks:
                 raise ValueError("Проверьте цену со скидкой")
+        if len({a.name.casefold() for a in self.size_guide}) != len(self.size_guide):
+            raise ValueError("Размеры не должны повторяться")
         names = {a.name.casefold() for a in self.attributes}
         if len(names) != len(self.attributes):
             raise ValueError("Повтор названия характеристики")
@@ -55,10 +58,12 @@ class ProductInput(BaseModel):
 
 
 class ProductUpdate(ProductInput):
+    color_photos: dict[str, str] = Field(default_factory=dict, max_length=200)
     version: int = Field(ge=1)
 
 
 class ProductView(ProductUpdate):
+    variant_reserves: list[int]
     model_config = ConfigDict(from_attributes=True)
     id: int
     archived: bool

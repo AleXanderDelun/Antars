@@ -54,5 +54,6 @@ async def reorder(item_id: int, data: Order, db: DB) -> ProductView:
         photo_path(item_id, UUID(key), size)
         for key in set(item.photos) - set(keys) for size in (*SIZES, "original")
     ]
+    item.color_photos = {c: k for c, k in item.color_photos.items() if k in keys}
     item.photos = keys
     return await products.persist(db, item)

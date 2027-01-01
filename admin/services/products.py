@@ -76,6 +76,15 @@ async def update(db: AsyncSession, item_id: int, data: ProductUpdate):
     if item.archived:
         raise HTTPException(409, "Сначала восстановите товар")
     await assign(db, item, data)
+    if "size_guide" in data.model_fields_set:
+        item.size_guide = [row.model_dump() for row in data.size_guide]
+    colors = {v.color for v in item.variants if v.color}
+    if "color_photos" in data.model_fields_set:
+        if any(c not in colors or photo not in item.photos for c, photo in data.color_photos.items()):
+            raise HTTPException(422, "Выберите фотографию и цвет этого товара")
+        item.color_photos = data.color_photos
+    else:
+        item.color_photos = {c: k for c, k in item.color_photos.items() if c in colors}
     item.name, item.sku = data.name, data.sku
     if "description" in data.model_fields_set:
         item.description = data.description

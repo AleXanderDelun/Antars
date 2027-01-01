@@ -32,6 +32,12 @@ class Product(IdMixin, Base):
     categories: Mapped[list[Category]] = relationship(secondary=product_categories, lazy="selectin")
 
     attributes: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
+    @property
+    def variant_reserves(self) -> list[int]:
+        return [v.reserved for v in self.variants]
+
+    size_guide: Mapped[list[dict]] = mapped_column(JSON, default=list, server_default="[]")
+    color_photos: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     variants: Mapped[list["Variant"]] = relationship(
         cascade="all, delete-orphan", order_by="Variant.position", lazy="selectin"
     )

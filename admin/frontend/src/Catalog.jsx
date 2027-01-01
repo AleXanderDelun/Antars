@@ -115,7 +115,7 @@ export function Assignment({ rows, edit }) {
   </>
 }
 
-function Thumbnail({ path }) {
+export function Thumbnail({ path }) {
   const [url,setUrl] = useState('')
   useEffect(() => {
     let active = true, src

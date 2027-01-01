@@ -20,6 +20,7 @@ function App() {
   const [token, setToken] = useState(sessionStorage.getItem('token'))
   const [archive, setArchive] = useState(false)
   const [items, setItems] = useState(null)
+  const [status,setStatus] = useState('')
   const [search, setSearch] = useState('')
   const [edit, setEdit] = useState(null)
   const [error, setError] = useState('')
@@ -106,6 +107,7 @@ function App() {
       audience: Number(form.get('audience')), price_kopecks: kopecks(price), discount_percent, stock: Number(stock) }
     run(async () => {
       Object.assign(body, inventory(form))
+      if (edit.id) body.color_photos = JSON.parse(form.get('covers'))
       const item = edit.id
         ? await request('products/' + edit.id, 'PUT', { ...body, version: edit.version })
         : await request('products', 'POST', body)
@@ -129,7 +131,15 @@ function App() {
     </form>
   </main>
 
-  const shown = items?.filter(p => (p.name + ' ' + p.sku).toLowerCase().includes(search.trim().toLowerCase()))
+  const shown = items?.filter(p => {
+    const free = p.stock - p.reserved
+    if (status === 'low' && !(free > 0 && free <= 5)) return false
+    if (status === 'empty' && free > 0) return false
+    if (status === 'draft' && p.published) return false
+    if (status === 'photos' && p.photos.length) return false
+    if (status === 'reserved' && !p.reserved) return false
+    return (p.name + ' ' + p.sku).toLowerCase().includes(search.trim().toLowerCase())
+  })
   return <>
     <header><div className="wrap">
       <Brand/><span>Управление магазином</span>
@@ -159,7 +169,7 @@ function App() {
         <h1>{archive ? 'Архив' : 'Товары'} <small>{items?.length}</small></h1>
         <div>
         <button className="link" disabled={busy} onClick={() => {
-          setItems(null); setSearch(''); setArchive(!archive)
+          setItems(null); setStatus(''); setSearch(''); setArchive(!archive)
         }}>{archive ? 'К товарам' : 'Архив'}</button>
         {!archive && <button disabled={busy || !items} onClick={() => setEdit({})}>+ Добавить товар</button>}</div>
       </section>
@@ -167,15 +177,20 @@ function App() {
         <article>
           <input type="search" aria-label="Поиск" placeholder="Поиск по названию или артикулу"
             value={search} onChange={e => setSearch(e.target.value)}/>
+          <select aria-label="Фильтр товаров" value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="">Все товары</option><option value="low">Осталось 1–5 шт.</option>
+            <option value="empty">Нет свободного остатка</option><option value="reserved">Есть резерв</option>
+            <option value="photos">Без фотографий</option><option value="draft">Скрытые</option>
+          </select>
           {shown.length === 0 ? <div className="empty">
             <h2>{items.length ? 'Ничего не найдено' : archive ? 'Архив пуст' : 'В каталоге пока нет товаров'}</h2>
             {items.length ? 'Попробуйте другой запрос.' : archive ? 'Здесь появятся снятые с продажи товары.' : 'Добавьте первый товар, чтобы указать цену и остаток.'}
           </div> : <div className="scroll"><table>
-            <thead><tr><th>Название</th><th>Артикул</th><th>Цена</th><th>Остаток</th><th/></tr></thead>
+            <thead><tr><th>Название</th><th>Артикул</th><th>Цена</th><th>Свободно</th><th/></tr></thead>
             <tbody>{shown.map(p => <tr key={p.id}>
               <td>{p.name}<br/><small>{p.published && !archive ? 'На витрине' : 'Скрыт'}</small></td><td>{p.sku}</td><td>{p.discount_percent > 0 && <><del>{currency.format(p.price_kopecks / 100)}</del> −{p.discount_percent}%<br/></>}
               {currency.format(discounted(p.price_kopecks, p.discount_percent) / 100)}</td>
-              <td><span className={p.stock ? 'stock' : 'zero'}>{p.stock} шт.</span>{p.reserved > 0 && <small> · резерв {p.reserved}</small>}</td>
+              <td><span className={p.stock > p.reserved ? 'stock' : 'zero'}>{p.stock-p.reserved} шт.</span>{p.reserved > 0 && <small> · резерв {p.reserved}</small>}</td>
               <td>
                 {!archive && <button disabled={busy} className="link" onClick={() => {
                   setError(''); setGallery(p.id)

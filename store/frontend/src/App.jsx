@@ -28,7 +28,8 @@ function ProductCard({ item, favorites, basket, quantity, change }) {
   const [hover, setHover] = useState(false)
   const [index, setIndex] = useState(0)
   const total = item.photos.length
-  const shown = hover && total > 1 ? 1 : index
+  const cover = Math.max(0,item.photos.indexOf(item.color_photos?.[line.color]))
+  const shown = total ? (cover + (hover && total > 1 ? 1 : index)) % total : 0
   const href = '#product/' + item.id + '/' + line.line
   return <article>
     <a className="photo" href={href} aria-label={'Открыть товар — ' + item.name}
@@ -41,12 +42,12 @@ function ProductCard({ item, favorites, basket, quantity, change }) {
     </a>
     <Favorite item={item} favorites={favorites}/>
     {total > 1 && <button className="angle" aria-label="Сменить ракурс"
-      onClick={() => { setIndex((shown + 1) % total); setHover(false) }}>{shown + 1} / {total} ›</button>}
+      onClick={() => { setIndex((index + 1) % total); setHover(false) }}>{shown + 1} / {total} ›</button>}
     <small>{item.column !== undefined && 'Демо · '}{['Унисекс', 'Мужская модель', 'Женская модель', 'Детская модель'][item.audience]}</small>
     <h3><a href={href}>{item.name}</a></h3>
     {basket && line.option && <p className="chosen">{line.option}</p>}
     {!basket && item.variants.length > 0 && <label className="variant">Вариант
-      <select value={line.line} onChange={e => setPicked(e.target.value)}>
+      <select value={line.line} onChange={e => { setPicked(e.target.value); setIndex(0) }}>
         {options.map(v => <option key={v.line} value={v.line} disabled={!v.stock}>
           {v.option}{v.stock ? '' : ' — нет в наличии'}
         </option>)}
@@ -205,7 +206,7 @@ export default function App() {
         </div>}
       </section>}
       <section id="catalog">
-        {home && <CategoryTiles rows={groups.filter(([id]) => artwork[id] || routes.get(id).photo)} routes={routes} home/>}
+        {home && <CategoryTiles rows={homeTiles(groups,routes,data?.categories || [])} routes={routes} home/>}
         <nav aria-label="Категории">{groups.map(link)}</nav>
         {detail ? <>
           <div className="crumbs">{link(sections[0])} / {item?.name || 'Товар'}</div>
@@ -247,6 +248,16 @@ export default function App() {
 }
 
 const artwork = {clothing:[33,343], shoes:[390,327], ppe:[730,327], accessories:[1073,343]}
+function homeTiles(groups,routes,categories) {
+  const tiles = groups.filter(([id]) => artwork[id] || routes.get(id).photo)
+  // Preserve the original artwork order until an administrator reorders the root sections.
+  const positions = new Map(categories.map(c => [c.key,c.position]))
+  if (positions.get('accessories') === 10 && positions.get('ppe') === 11) {
+    const order = Object.keys(artwork)
+    tiles.sort(([a],[b]) => (artwork[a] ? order.indexOf(a) : 4) - (artwork[b] ? order.indexOf(b) : 4))
+  }
+  return tiles
+}
 const portraits = ['men','women','kids']
 function CategoryTiles({rows,routes,home}) {
   if (!rows.length) return null
@@ -258,9 +269,9 @@ function CategoryTiles({rows,routes,home}) {
       const portrait = portraits.indexOf(id)
       return <a key={id} href={'#'+id} style={{'--w':width || 340}}>
         {photo ? <img className="cover" src={'/api/catalog/categories/'+id+'/cover/'+photo} alt=""/> :
-          width ? <img className="sample" style={{'--x':x}} src="/demo/antars.webp" alt=""/> :
+          width ? <img className="sample" style={{'--x':x}} src="/demo/antars.webp" alt={label}/> :
           portrait >= 0 && <span className="portrait" style={{backgroundPosition:portrait*50+'% 10%'}}/>}
-        <strong>{label === 'Средства индивидуальной защиты' ? 'Средства защиты' : label}</strong>
+        {(!width || photo) && <strong>{label}</strong>}
       </a>
     })}</div>
   </section>

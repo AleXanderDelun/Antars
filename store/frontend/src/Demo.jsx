@@ -17,6 +17,8 @@ export const demos = examples.map(([name,price,audience,tags,sizes,color],column
     price_kopecks: price * (100 - discount), discount_percent: discount,
     old_price_kopecks: discount ? price * 100 : null, audience, tags: [...tags,'featured'],
     stock: variants.reduce((n, v) => n + v.stock, 0),
+    size_guide: column === 0 ? [{name:'44–46',value:'Обхват груди 88–92 см (пример)'},
+      {name:'48–50',value:'Обхват груди 96–100 см (пример)'}] : [],
     photos: ['front','back'], attributes: [{name:'Сезон', value:['Зима','Демисезон','Лето','Всесезонный'][column]}], variants,
     description: 'Демонстрационная модель. Цена, размеры и остатки указаны для примера.'
   }

@@ -356,3 +356,38 @@ def test_category_tree(client, tmp_path, monkeypatch):
             assert not list(settings.media_root.rglob("*.webp"))
     finally:
         store.dependency_overrides.pop(get_session)
+
+
+def test_product_details(client, tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    from core.config import settings
+    from store.main import app as store
+
+    monkeypatch.setattr(settings, "media_root", tmp_path)
+    login(client)
+    guide = [{"name": "M", "value": "Грудь 96 см"}]
+    body = {**ITEM, "size_guide": guide, "published": True,
+            "variants": [{"color": "Синий", "size": "M", "stock": 2}]}
+    assert client.post("/api/products", json={**body, "size_guide": guide * 2}).status_code == 422
+    item = client.post("/api/products", json=body).json()
+    assert item["variant_reserves"] == [0]
+    path = f"/api/products/{item['id']}"
+    image = BytesIO()
+    Image.new("RGB", (20, 20)).save(image, "PNG")
+    photo = client.post(path + "/photos?version=1", content=image.getvalue()).json()["photos"][0]
+    update = {**body, "version": 2}
+    for invalid in ({"Белый": photo}, {"Синий": "unknown"}):
+        assert client.put(path, json={**update, "color_photos": invalid}).status_code == 422
+    mapping = {"Синий": photo}
+    assert client.put(path, json={**update, "color_photos": mapping}).is_success
+    assert client.put(path, json=update).status_code == 409
+    store.dependency_overrides[get_session] = app.dependency_overrides[get_session]
+    try:
+        with TestClient(store) as buyer:
+            product = buyer.get("/api/catalog").json()["products"][0]
+            assert product["size_guide"] == guide and product["color_photos"] == mapping
+            assert "variant_reserves" not in product
+    finally:
+        store.dependency_overrides.pop(get_session)
+    assert client.put(path + "/photos", json={"version": 3, "photos": []}).json()["color_photos"] == {}
