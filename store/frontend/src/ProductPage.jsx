@@ -103,7 +103,7 @@ export default function ProductPage({ item, options, initial, quantity, change, 
         {count ? <><div>
           <button aria-label="Уменьшить количество" onClick={() => change(line,-1)}>−</button>
           {count}
-          <button aria-label="Увеличить количество" disabled={count >= line.stock} onClick={() => change(line,1)}>+</button>
+          <button aria-label="Увеличить количество" disabled={count >= Math.min(100,line.stock)} onClick={() => change(line,1)}>+</button>
         </div><a href="#cart">Перейти в корзину →</a></> :
           <button disabled={!line.stock} onClick={() => change(line,1)}>В корзину</button>}
       </div>

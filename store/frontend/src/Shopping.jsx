@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 
 export const money = value => (value / 100).toLocaleString('ru-RU', { minimumFractionDigits: value % 100 ? 2 : 0 }) + ' ₽'
 
@@ -10,25 +10,6 @@ export function Price({ item }) {
     </div>}
     <strong>{money(item.price_kopecks)}</strong>
   </div>
-}
-
-export function useFavorites() {
-  const [ids, setIds] = useState(() => {
-    try { return new Set(JSON.parse(localStorage.getItem('antars.favorites')) || []) }
-    catch { return new Set() }
-  })
-  useEffect(() => {
-    try { localStorage.setItem('antars.favorites', JSON.stringify([...ids])) } catch {}
-  }, [ids])
-  function toggle(id) {
-    setIds(previous => {
-      const next = new Set(previous)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-  return { ids, toggle }
 }
 
 export function Heart({ active = false }) {

@@ -1,3 +1,4 @@
+from store.routers.account import Auth, identify
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -45,10 +46,11 @@ class Checkout(Input):
 
 
 @router.post("", status_code=201)
-async def checkout(data: Checkout, db: AsyncSession = Depends(get_session)):
+async def checkout(data: Checkout, auth: Auth = None, db: AsyncSession = Depends(get_session)):
     try:
         async with db.begin():
-            return await orders.place(db, data)
+            user = await identify(db, auth) if auth is not None else None
+            return await orders.place(db, data, user.id if user else None)
     except IntegrityError:
         existing = await orders.by_key(db, data.request_key)
         if existing:

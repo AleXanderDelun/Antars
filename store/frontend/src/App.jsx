@@ -1,7 +1,9 @@
 import Filters from './Filters'
 import { filterItems } from './filters'
+import Account from './Account'
+import {useAccount} from './useAccount'
 import Checkout from './Checkout'
-import { money, Price, Favorite, Heart, useFavorites } from './Shopping'
+import { money, Price, Favorite, Heart } from './Shopping'
 import { demos, ProductImage } from './Demo'
 import ProductPage from './ProductPage'
 import React, { useEffect, useRef, useState } from 'react'
@@ -62,7 +64,7 @@ function ProductCard({ item, favorites, basket, quantity, change }) {
       {count ? <div>
         <button aria-label="Уменьшить количество" onClick={() => change(line, -1)}>−</button>
         {count}
-        <button disabled={count >= line.stock} aria-label="Увеличить количество" onClick={() => change(line, 1)}>+</button>
+        <button disabled={count >= Math.min(100,line.stock)} aria-label="Увеличить количество" onClick={() => change(line, 1)}>+</button>
       </div> : <button disabled={!line.stock} onClick={() => change(line, 1)}>{line.stock ? 'В корзину' : 'Нет в наличии'}</button>}
     </div>
   </article>
@@ -70,13 +72,13 @@ function ProductCard({ item, favorites, basket, quantity, change }) {
 
 const info = {
   business: 'Раздел для корпоративных заказов готовится. Заявки пока не принимаются.',
-  account: 'Вход для покупателей пока недоступен. Корзина сохраняется в этом браузере.',
   help: 'Выберите раздел в каталоге. Чтобы увидеть другой ракурс, наведите курсор на фото или нажмите счётчик фотографий. Нажмите на фото, чтобы открыть товар. Количество товаров в корзине можно изменить кнопками «+» и «−».'
 }
 
 export default function App() {
   const menu = useRef(null)
-  const favorites = useFavorites()
+  const account = useAccount()
+  const {favorites,cart,setCart,profile} = account
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
   const [hash, setKey] = useState(location.hash.slice(1))
@@ -94,6 +96,7 @@ export default function App() {
   }, [])
   const [query, setQuery] = useState('')
   const [receipt, setReceipt] = useState(null)
+  useEffect(() => { setReceipt(null) }, [profile?.email])
   function complete(result, purchased) {
     setReceipt(result)
     setCart(old => {
@@ -108,14 +111,6 @@ export default function App() {
     }).catch(() => {})
     window.scrollTo(0,0)
   }
-  const [cart, setCart] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('antars.cart')) || {} }
-    catch { return {} }
-  })
-  useEffect(() => {
-    try { localStorage.setItem('antars.cart', JSON.stringify(cart)) } catch {}
-  }, [cart])
-
   function navigate() {
     menu.current?.close()
     setKey(location.hash.slice(1))
@@ -145,7 +140,7 @@ export default function App() {
   function change(v, delta) {
     setReceipt(null)
     setCart(old => ({ ...old, [v.line]: Math.max(0,
-      Math.min(v.stock, Math.min(v.stock, old[v.line] || 0) + delta)) }))
+      Math.min(100,v.stock, Math.min(v.stock, old[v.line] || 0) + delta)) }))
   }
   const basket = !searching && key === 'cart'
   const quantity = p => Math.min(p.stock, Math.max(0, Number(cart[p.line]) || 0))
@@ -168,6 +163,7 @@ export default function App() {
   if (!searching && key === 'sale') candidates.sort((a,b) => b.discount_percent - a.discount_percent)
 
   const visible = canFilter ? filterItems(candidates,filters,matches) : candidates
+  if (account.loading) return <p role="status">Загрузка магазина…</p>
   return <>
     <header>
       <a className="brand" href="#home" onClick={navigate}>
@@ -180,6 +176,11 @@ export default function App() {
         <input type="search" placeholder="Поиск по товарам" aria-label="Поиск по товарам"
           value={query} onChange={e => { setQuery(e.target.value) }}/>
       </form>
+      <a href="#account" className="saved" aria-label="Личный кабинет" title="Личный кабинет" onClick={navigate}>
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke={profile?'#ff781b':'currentColor'} strokeWidth="1.8">
+          <circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/>
+        </svg>
+      </a>
       <a href="#favorites" className="saved" aria-label={'Избранное (' + saved.length + ')'}
         onClick={() => { if (hash === 'favorites') navigate() }}>
         <Heart active={saved.length > 0}/><span>Избранное</span>{saved.length}
@@ -198,6 +199,7 @@ export default function App() {
       </div>
     </dialog>
     <main>
+      {account.error && <p className="sync-error" role="alert">{account.error} <button onClick={account.sync}>Повторить</button></p>}
       {home && <section className="hero" aria-label="Экипировка для любых условий">
         <img src="/demo/banner.webp" width="1448" height="437"
           alt="Экипировка для любых условий" fetchPriority="high"/>
@@ -221,7 +223,7 @@ export default function App() {
           <h2>{searching ? 'Результаты поиска' : home ? 'Все товары' : page.label}</h2>
         </div>
         {!searching && subs?.length > 0 && (showTiles ? <CategoryTiles rows={subs} routes={routes}/> : <div className="sub">{subs.map(link)}</div>)}
-        {!searching && info[key] ? <p>{info[key]}</p> : <>
+        {!searching && key==='account' ? <Account account={account}/> : !searching && info[key] ? <p>{info[key]}</p> : <>
           {canFilter && candidates.length > 0 && <Filters items={candidates} routes={routes} matches={matches}
             value={filters} update={value => setSelection({scope,value})} count={visible.length}/>}
           {basket && receipt && <div className="receipt" role="status">
@@ -238,7 +240,7 @@ export default function App() {
             'В избранном пока пусто. Нажмите на сердце рядом с товаром.' : 'Подходящих товаров пока нет.'}
             <a href="#home" onClick={() => {setSelection({}); navigate()}}> Все товары</a></p>}
           {basket && !visible.some(p => p.column !== undefined) && savings > 0 && <p className="savings">Экономия {money(savings)}</p>}
-          {basket && count > 0 && <Checkout items={visible} quantity={quantity} complete={complete}/>}
+          {basket && count > 0 && <Checkout key={profile?.email || "guest"} profile={profile} items={visible} quantity={quantity} complete={complete}/>}
         </>}
         </>}
         <footer>{services.map(link)}</footer>

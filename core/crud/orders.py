@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
 
-from core.models import Order, Product
+from core.models import Order, Product, CustomerOrder
 
 NEXT = {
     "new": ["confirmed", "cancelled"],
@@ -56,7 +56,7 @@ def receipt(order, data):
     return {"number": order.id, "total": order.total, "status": order.status}
 
 
-async def place(db, data):
+async def place(db, data, customer_id=None):
     existing = await by_key(db, data.request_key)
     if existing:
         return receipt(existing, data)
@@ -65,6 +65,8 @@ async def place(db, data):
                   status="new", created=int(time()))
     db.add(order)
     await flush(db)
+    if customer_id:
+        db.add(CustomerOrder(order_id=order.id, customer_id=customer_id))
     items = await inventory(db, {line.product_id for line in data.lines})
     snapshot = []
     for line in data.lines:

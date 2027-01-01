@@ -391,3 +391,44 @@ def test_product_details(client, tmp_path, monkeypatch):
     finally:
         store.dependency_overrides.pop(get_session)
     assert client.put(path + "/photos", json={"version": 3, "photos": []}).json()["color_photos"] == {}
+
+
+def test_customer_account(client, buyer):
+    from store.routers.account import attempts
+    attempts.clear()
+    url = "/api/account"
+    creds = {"email": "User@example.org", "password": "test-password-123"}
+    assert buyer.get(url).status_code == 401
+    first = buyer.post(url + "/register", json=creds).json()
+    auth = {"Authorization": "Bearer " + first["token"]}
+    assert buyer.post(url + "/register", json=creds).status_code == 409
+    assert buyer.post(url + "/login", json=creds).is_success
+    assert buyer.put(url + "/profile", headers=auth, json={
+        "name": "Иван", "phone": "+79000000000", "addresses": ["Москва, дом 1"]}).is_success
+    cart = {"cart": {"1": 1}, "favorites": [1], "revision": 1}
+    assert buyer.put(url + "/shopping", headers=auth, json=cart).is_success
+    assert buyer.put(url + "/shopping", headers=auth, json=cart).status_code == 409
+    profile = buyer.get(url, headers=auth).json()
+    assert profile["name"] == "Иван" and profile["cart"] == {"1": 1}
+    assert not {"recovery", "password_hash", "code"}.intersection(profile)
+    login(client)
+    client.post("/api/products", json={**ITEM, "published": True})
+    product = buyer.get("/api/catalog").json()["products"][0]
+    guest = checkout_body(product)
+    assert buyer.post("/api/orders", json=guest).is_success
+    assert buyer.post("/api/orders", json=guest, headers=auth).is_success
+    assert buyer.get(url + "/orders", headers=auth).json() == []
+    assert buyer.post("/api/orders", json=checkout_body(product), headers=auth).is_success
+    assert len(buyer.get(url + "/orders", headers=auth).json()) == 1
+    other = buyer.post(url + "/register", json={**creds, "email": "other@example.org"}).json()
+    assert buyer.get(url + "/orders", headers={"Authorization": "Bearer " + other["token"]}).json() == []
+    reset = {**creds, "password": "another-secret", "code": first["code"]}
+    new = buyer.post(url + "/recover", json=reset).json()
+    assert new["code"] != first["code"]
+    assert buyer.post(url + "/recover", json=reset).status_code == 400
+    assert buyer.get(url, headers=auth).status_code == 401
+    assert buyer.post(url + "/login", json=creds).status_code == 401
+    fresh = {"Authorization": "Bearer " + new["token"]}
+    assert buyer.post(url + "/logout", headers=fresh).is_success
+    assert buyer.get(url, headers=fresh).status_code == 401
+    attempts.clear()
