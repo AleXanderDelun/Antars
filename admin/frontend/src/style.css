@@ -80,3 +80,6 @@ textarea { display:block; font:inherit; width:100%; margin-top:5px; padding:12px
 .orders section { margin:15px 0 }
 .orders select { max-width:340px }
 .orders summary { line-height:1.7 }
+.section-row .cover-upload { cursor:pointer; position:relative; overflow:hidden; font-weight:600 }
+.cover-upload input { position:absolute; inset:0; opacity:0; cursor:pointer; margin:0 }
+.cover-upload:focus-within { outline:2px solid #ec7300 }

@@ -186,11 +186,23 @@ article .favorite { position:absolute; top:8px; right:8px }
   box-shadow:0 0 16px #ff842c99; transform:translateY(-2px) }
 .tiles > div { display:grid; grid-template-columns:repeat(4,1fr); gap:1vw }
 .tiles a { position:relative; overflow:hidden; aspect-ratio:var(--w)/155; border-radius:7px; background:#e9e9ea }
-.tiles img { position:absolute; width:calc(144800% / var(--w)); left:calc(-100% * var(--x) / var(--w));
+.tiles .sample { position:absolute; width:calc(144800% / var(--w)); left:calc(-100% * var(--x) / var(--w));
   top:calc(-57000% / 155); max-width:none }
 .tiles a:hover { box-shadow:0 0 0 2px #f66a09 }
 @media(max-width:900px) {
   .hero-actions { position:static; transform:none; padding:10px 5%; background:#191c20 }
   .hero-actions button { width:48%; min-height:44px }
   .tiles > div { grid-template-columns:repeat(2,1fr); gap:10px }
+}
+.tiles .children { grid-template-columns:repeat(3,1fr); margin-bottom:22px }
+.tiles a { display:flex; align-items:center; background:#e9e9eb; container-type:inline-size }
+.tiles strong { max-height:96%; overflow:auto; z-index:1; padding-left:5%; width:52%; font-size:clamp(12px,6cqw,26px); overflow-wrap:anywhere }
+.tiles .sample { clip-path:inset(0 0 0 calc(100% * (var(--x) + var(--w) * .49) / 1448)) }
+.tiles .cover,.tiles .portrait { position:absolute; right:0; width:48%; height:100%; object-fit:cover;
+  mask-image:linear-gradient(to right,transparent,#000 15%) }
+.tiles .portrait { background-image:url(/demo/people.webp); background-size:300% auto }
+@media(max-width:720px) {
+  .tiles .children { grid-template-columns:1fr }
+  .tiles .children a { max-height:150px; width:100% }
+  .tiles strong { font-size:clamp(9px,6cqw,20px) }
 }

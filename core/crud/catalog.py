@@ -14,3 +14,17 @@ async def categories(db: AsyncSession, keys=None):
 async def visible(db: AsyncSession):
     stmt = select(Product).where(Product.published, ~Product.archived).order_by(Product.id.desc())
     return list(await db.scalars(stmt))
+
+
+async def storefront_categories(db):
+    rows = await categories(db)
+    by_key = {row.key: row for row in rows}
+
+    def shown(row):
+        while row:
+            if not row.visible:
+                return False
+            row = by_key.get(row.parent)
+        return True
+
+    return [row for row in rows if shown(row)]

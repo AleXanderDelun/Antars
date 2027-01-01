@@ -131,6 +131,8 @@ export default function App() {
 
   const page = routes.get(key)
   const parent = routes.get(page.parent)
+  const grandparent = routes.get(parent?.parent)
+  const showTiles = page.children?.some(([id]) => portraits.includes(id) || routes.get(id)?.photo)
   const subs = page.children?.length ? page.children : parent?.children
   const searching = Boolean(query.trim())
   const detail = !searching && hash.startsWith('product/')
@@ -196,13 +198,7 @@ export default function App() {
         </div>}
       </section>}
       <section id="catalog">
-        {home && <section className="tiles">
-          <h2>Категории</h2>
-          <div>{[['clothing',33,343], ['shoes',390,327], ['ppe',730,327], ['accessories',1073,343]]
-            .map(([id,x,width]) => <a key={id} href={'#' + id} style={{'--x':x,'--w':width}}>
-              <img src="/demo/antars.webp" alt={routes.get(id)?.label || id}/>
-            </a>)}</div>
-        </section>}
+        {home && <CategoryTiles rows={groups.filter(([id]) => artwork[id] || routes.get(id).photo)} routes={routes} home/>}
         <nav aria-label="Категории">{groups.map(link)}</nav>
         {detail ? <>
           <div className="crumbs">{link(sections[0])} / {item?.name || 'Товар'}</div>
@@ -211,12 +207,12 @@ export default function App() {
             <p>{failed ? 'Каталог недоступен' : data ? 'Товар недоступен' : 'Загрузка…'}</p>}
         </> : <>
         {!home && !searching && <div className="crumbs">
-          {link(sections[0])} / {parent && <>{link([page.parent, parent.label])} / </>}{page.label}
+          {link(sections[0])} / {grandparent && <>{link([parent.parent, grandparent.label])} / </>}{parent && <>{link([page.parent, parent.label])} / </>}{page.label}
         </div>}
         <div className="catalog-head">
           <h2>{searching ? 'Результаты поиска' : home ? 'Все товары' : page.label}</h2>
         </div>
-        {!searching && subs?.length > 0 && <div className="sub">{subs.map(link)}</div>}
+        {!searching && subs?.length > 0 && (showTiles ? <CategoryTiles rows={subs} routes={routes}/> : <div className="sub">{subs.map(link)}</div>)}
         {!searching && info[key] ? <p>{info[key]}</p> : <>
           {basket && receipt && <div className="receipt" role="status">
             <h2>Заказ №{receipt.number} принят</h2>
@@ -239,4 +235,24 @@ export default function App() {
       </section>
     </main>
   </>
+}
+
+const artwork = {clothing:[33,343], shoes:[390,327], ppe:[730,327], accessories:[1073,343]}
+const portraits = ['men','women','kids']
+function CategoryTiles({rows,routes,home}) {
+  if (!rows.length) return null
+  return <section className="tiles">
+    {home && <h2>Категории</h2>}
+    <div className={home ? '' : 'children'}>{rows.map(([id,label]) => {
+      const photo = routes.get(id).photo
+      const [x,width] = artwork[id] || []
+      const portrait = portraits.indexOf(id)
+      return <a key={id} href={'#'+id} style={{'--w':width || 340}}>
+        {photo ? <img className="cover" src={'/api/catalog/categories/'+id+'/cover/'+photo} alt=""/> :
+          width ? <img className="sample" style={{'--x':x}} src="/demo/antars.webp" alt=""/> :
+          portrait >= 0 && <span className="portrait" style={{backgroundPosition:portrait*50+'% 10%'}}/>}
+        <strong>{label === 'Средства индивидуальной защиты' ? 'Средства защиты' : label}</strong>
+      </a>
+    })}</div>
+  </section>
 }

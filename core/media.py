@@ -20,3 +20,7 @@ def remove_files(paths):
             path.unlink(missing_ok=True)
         except OSError:
             logging.exception("Cannot remove media file %s", path)
+
+
+def category_path(category: str, key: UUID) -> Path:
+    return settings.media_root / "categories" / category / (key.hex + ".webp")

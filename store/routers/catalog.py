@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.crud import catalog, products
 from core.database import get_session
 from core.config import settings
-from core.media import photo_path
+from core.media import photo_path, category_path
 
 router = APIRouter(prefix="/catalog")
 DB = Annotated[AsyncSession, Depends(get_session)]
@@ -18,7 +18,7 @@ DB = Annotated[AsyncSession, Depends(get_session)]
 async def listing(db: DB):
     return {
         "show_demo_products": settings.show_demo_products,
-        "categories": await catalog.categories(db),
+        "categories": await catalog.storefront_categories(db),
         "products": [
             dict(id=p.id, name=p.name, sku=p.sku, description=p.description, price_kopecks=p.selling_price, tags=p.tags,
                  discount_percent=p.discount_percent, old_price_kopecks=p.price_kopecks if p.discount_percent else None,
@@ -36,3 +36,11 @@ async def photo(item_id: int, key: UUID, size: Literal["thumbnail", "medium", "l
     if not item or item.archived or not item.published or key.hex not in item.photos:
         raise HTTPException(404)
     return FileResponse(photo_path(item_id, key, size), headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/categories/{key}/cover/{photo}")
+async def category_cover(key: str, photo: UUID, db: DB):
+    rows = await catalog.storefront_categories(db)
+    if not any(row.key == key and row.photo == photo.hex for row in rows):
+        raise HTTPException(404)
+    return FileResponse(category_path(key, photo), headers={"Cache-Control": "no-cache"})

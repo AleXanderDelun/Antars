@@ -10,6 +10,8 @@ class Category(Base):
     name: Mapped[str] = mapped_column(String(90))
     parent: Mapped[str | None] = mapped_column(ForeignKey("categories.key"))
     position: Mapped[int]
+    visible: Mapped[bool] = mapped_column(default=True)
+    photo: Mapped[str | None] = mapped_column(String(32))
     banner_label: Mapped[str | None] = mapped_column(String(24))
 
 

@@ -1,11 +1,24 @@
 import React, { useEffect, useState } from 'react'
 
+function tree(rows, parent = null, depth = 0, prefix = '') {
+  return rows.filter(c => c.parent === parent).flatMap(c => [
+    {...c, depth, path: prefix + c.name},
+    ...tree(rows, c.key, depth + 1, prefix + c.name + ' / ')
+  ])
+}
+
 export function Sections({ rows, refresh, request, run, busy }) {
   const [parent, setParent] = useState('')
-  const roots = rows.filter(c => !c.parent && !['work','military'].includes(c.key))
-  const options = rows.filter(c => parent ? c.parent === parent : roots.includes(c))
+  const levels = tree(rows).filter(c => c.depth < 2 && !['work','military'].includes(c.key))
+  function update(c, suffix, method, body) {
+    run(async () => {
+      await request('categories/' + c.key + '/' + suffix, method, body)
+      await refresh()
+    })
+  }
+  const options = rows.filter(c => parent ? c.parent === parent :  !c.parent && !['work','military'].includes(c.key))
   const buttons = rows.filter(c => c.banner_label)
-  const available = rows.filter(c => !c.banner_label)
+  const available = tree(rows).filter(c => !c.banner_label)
   const [target, setTarget] = useState('')
   const selected = available.find(c => c.key === target) || available[0]
   function saveButton(key, label) {
@@ -26,7 +39,7 @@ export function Sections({ rows, refresh, request, run, busy }) {
       saveButton(selected.key, e.currentTarget.elements.caption.value)
     }}>
       <label>Раздел<select value={selected.key} onChange={e => setTarget(e.target.value)}>
-        {available.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}
+        {available.map(c => <option key={c.key} value={c.key}>{c.path}</option>)}
       </select></label>
       <label>Текст кнопки<input key={selected.key} name="caption" required maxLength={24}
         defaultValue={selected.name.slice(0,24)}/></label>
@@ -36,7 +49,7 @@ export function Sections({ rows, refresh, request, run, busy }) {
     <label>Уровень каталога
       <select value={parent} onChange={e => setParent(e.target.value)}>
         <option value="">Основные разделы</option>
-        {roots.map(c => <option value={c.key} key={c.key}>{c.name}</option>)}
+        {levels.map(c => <option value={c.key} key={c.key}>{c.path}</option>)}
       </select>
     </label>
     <form className="new-section" onSubmit={e => {
@@ -51,8 +64,22 @@ export function Sections({ rows, refresh, request, run, busy }) {
       <input name="title" placeholder="Название раздела" required maxLength={90}/>
       <button disabled={busy}>Добавить</button>
     </form>
-    {options.map(c => <div className="section-row" key={c.key}>
-      <b>{c.name}</b>
+    {options.map((c,i) => <div className="section-row" key={c.key}>
+      {c.photo && <Thumbnail key={c.photo} path={'categories/' + c.key + '/cover'}/>}
+      <b>{c.name}{!c.visible && ' · Скрыто'}</b>
+      {levels.some(l => l.key === c.key) && <button className="link" onClick={() => setParent(c.key)}>Подразделы</button>}
+      {[-1,1].map(move => <button key={move} className="link" disabled={busy || !options[i+move]}
+        onClick={() => update(c,'display','PATCH',{move})}>{move < 0 ? '↑ Выше' : '↓ Ниже'}</button>)}
+      <button className="link" disabled={busy} onClick={() => update(c,'display','PATCH',{visible:!c.visible})}>
+        {c.visible ? 'Скрыть' : 'Показать'}</button>
+      <label className="cover-upload">{c.photo ? 'Заменить фото' : 'Добавить фото'}
+        <input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp" onChange={e => {
+          const file = e.target.files[0]
+          e.target.value = ''
+          if (file) update(c,'cover','POST',file)
+        }}/>
+      </label>
+      {c.photo && <button className="link" disabled={busy} onClick={() => update(c,'cover','DELETE')}>Удалить фото</button>}
       <button className="link" disabled={busy} onClick={() => {
         const name = window.prompt('Новое название', c.name)
         if (name) run(async () => {
@@ -71,15 +98,15 @@ export function Sections({ rows, refresh, request, run, busy }) {
 }
 
 export function Assignment({ rows, edit }) {
-  const roots = rows.filter(c => !c.parent && c.key !== "sale")
+
   return <>
     <label>Для кого<select name="audience" defaultValue={edit.audience || 0}>
       {['Унисекс','Мужчины','Женщины','Дети'].map((name,i) => <option key={i} value={i}>{name}</option>)}
     </select></label>
     <details>
       <summary>Разделы каталога и профессии</summary>
-      {roots.flatMap(root => [root, ...rows.filter(c => c.parent === root.key)]).map(c =>
-        <label key={c.key} className={c.parent ? 'child' : ''}>
+      {tree(rows).filter(c => c.key !== "sale").map(c =>
+        <label key={c.key} style={{paddingLeft:c.depth * 18}} className={c.parent ? 'child' : ''}>
           <input type="checkbox" name="tags" value={c.key} defaultChecked={edit.tags?.includes(c.key)}/>
           {c.name}
         </label>)}

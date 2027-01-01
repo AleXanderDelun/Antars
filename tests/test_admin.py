@@ -315,3 +315,44 @@ def test_banner_buttons(client):
     assert set_label(0, None).json()["banner_label"] is None
     assert set_label(2, "СИЗ").status_code == 200
     assert len(client.get(url).json()) == 3
+
+
+def test_category_tree(client, tmp_path, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    from core.config import settings
+    from store.main import app as store
+
+    monkeypatch.setattr(settings, "media_root", tmp_path / "media")
+    store.dependency_overrides[get_session] = app.dependency_overrides[get_session]
+    url = "/api/categories/"
+    login(client)
+
+    def create(name, parent=None):
+        return client.post(url.rstrip("/"), json={"name": name, "parent": parent})
+
+    try:
+        with TestClient(store) as buyer:
+            root = create("Спецодежда").json()["key"]
+            child = create("Женщины", root).json()["key"]
+            leaf = create("Куртки", child).json()["key"]
+            assert create("Летние", leaf).status_code == 422
+            other = create("Брюки", child).json()["key"]
+            assert client.patch(url + other + "/display", json={"move": -1}).is_success
+            rows = buyer.get("/api/catalog").json()["categories"]
+            assert [r["key"] for r in rows if r["parent"] == child] == [other, leaf]
+            path = url + leaf + "/cover"
+            assert client.post(path, content=b"bad").status_code == 422
+            image = BytesIO()
+            Image.new("RGB", (410, 280)).save(image, "PNG")
+            photo = client.post(path, content=image.getvalue()).json()["photo"]
+            src = "/api/catalog/categories/" + leaf + "/cover/" + photo
+            assert buyer.get(src).headers["content-type"] == "image/webp"
+            assert client.patch(url + root + "/display", json={"visible": False}).is_success
+            assert not buyer.get("/api/catalog").json()["categories"]
+            assert buyer.get(src).status_code == 404
+            assert client.get(path).is_success
+            assert client.delete(path).status_code == 204
+            assert not list(settings.media_root.rglob("*.webp"))
+    finally:
+        store.dependency_overrides.pop(get_session)
