@@ -1,3 +1,5 @@
+import Filters from './Filters'
+import { filterItems } from './filters'
 import Checkout from './Checkout'
 import { money, Price, Favorite, Heart, useFavorites } from './Shopping'
 import { demos, ProductImage } from './Demo'
@@ -150,7 +152,7 @@ export default function App() {
   const count = lines.reduce((sum, p) => sum + quantity(p), 0)
   const saved = products.filter(p => favorites.ids.has(p.id))
   const savings = lines.reduce((sum,p) => sum + quantity(p) * ((p.old_price_kopecks ?? p.price_kopecks) - p.price_kopecks), 0)
-  const visible = (basket ? lines : products).filter(p => {
+  const candidates = (basket ? lines : products).filter(p => {
     if (basket) return quantity(p) > 0
     if (!searching && key === 'favorites') return favorites.ids.has(p.id)
     if (!searching) return matches(p, key)
@@ -158,8 +160,13 @@ export default function App() {
     return [p.name, ...labels].join(' ').toLowerCase().includes(query.trim().toLowerCase())
   })
 
-  if (!searching && key === 'sale') visible.sort((a,b) => b.discount_percent - a.discount_percent)
+  const [selection,setSelection] = useState({})
+  const scope = searching ? 'search:' + query.trim() : key
+  const filters = selection.scope === scope ? selection.value : {}
+  const canFilter = !basket && !detail && (searching || !info[key])
+  if (!searching && key === 'sale') candidates.sort((a,b) => b.discount_percent - a.discount_percent)
 
+  const visible = canFilter ? filterItems(candidates,filters,matches) : candidates
   return <>
     <header>
       <a className="brand" href="#home" onClick={navigate}>
@@ -214,6 +221,8 @@ export default function App() {
         </div>
         {!searching && subs?.length > 0 && (showTiles ? <CategoryTiles rows={subs} routes={routes}/> : <div className="sub">{subs.map(link)}</div>)}
         {!searching && info[key] ? <p>{info[key]}</p> : <>
+          {canFilter && candidates.length > 0 && <Filters items={candidates} routes={routes} matches={matches}
+            value={filters} update={value => setSelection({scope,value})} count={visible.length}/>}
           {basket && receipt && <div className="receipt" role="status">
             <h2>Заказ №{receipt.number} принят</h2>
             <p>За товары {money(receipt.total)}. Менеджер свяжется с вами для подтверждения.</p>
@@ -226,7 +235,7 @@ export default function App() {
           {!failed && !data && <p>Загрузка каталога…</p>}
           {data && !(basket && receipt) && !visible.length && <p>{basket ? 'Корзина пуста.' : !searching && key === 'favorites' && !saved.length ?
             'В избранном пока пусто. Нажмите на сердце рядом с товаром.' : 'Подходящих товаров пока нет.'}
-            <a href="#home" onClick={navigate}> Все товары</a></p>}
+            <a href="#home" onClick={() => {setSelection({}); navigate()}}> Все товары</a></p>}
           {basket && !visible.some(p => p.column !== undefined) && savings > 0 && <p className="savings">Экономия {money(savings)}</p>}
           {basket && count > 0 && <Checkout items={visible} quantity={quantity} complete={complete}/>}
         </>}

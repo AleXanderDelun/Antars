@@ -57,10 +57,16 @@ export function Inventory({ edit }) {
     </fieldset>
     <fieldset>
       <legend>Характеристики</legend>
+      <datalist id="seasons">{['Зима','Демисезон','Лето','Всесезонный'].map(s => <option key={s} value={s}/>)}</datalist>
+      {!attrs.some(a => ['сезон','сезонность'].includes(a.name.trim().toLowerCase())) &&
+        <button type="button" disabled={attrs.length >= 50} onClick={() => setAttrs([...attrs,{name:'Сезон',value:''}])}>
+          + Сезон для фильтра
+        </button>}
       {attrs.map((a,i) => <div className="option attr" key={i}>
         <label>Название<input required maxLength={60} placeholder="Материал" value={a.name}
           onChange={e => setAttrs(attrs.map((r,n) => i === n ? {...a,name:e.target.value} : r))}/></label>
-        <label>Значение<input required maxLength={300} placeholder="Хлопок" value={a.value}
+        <label>Значение<input required maxLength={300} list={['сезон','сезонность'].includes(a.name.trim().toLowerCase()) ? 'seasons' : undefined}
+          placeholder={a.name === 'Сезон' ? 'Зима' : 'Хлопок'} value={a.value}
           onChange={e => setAttrs(attrs.map((r,n) => i === n ? {...a,value:e.target.value} : r))}/></label>
         <button type="button" className="link" aria-label={'Убрать характеристику ' + (i+1)}
           onClick={() => setAttrs(attrs.filter((_,n) => n !== i))}>×</button>

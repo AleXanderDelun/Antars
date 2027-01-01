@@ -1,7 +1,7 @@
 import React from 'react'
 
 const examples = [
-  ['Куртка рабочая «Профи»', 5990, 2, ['women','work','construction','agriculture'], ['44–46','48–50'], 'Синий с оранжевым'],
+  ['Куртка рабочая «Профи»', 5990, 2, ['women-jackets','work','construction','agriculture'], ['44–46','48–50'], 'Синий с оранжевым'],
   ['Ботинки рабочие «Оптима»', 4490, 0, ['shoes','work','construction','mechanics'], ['41','42','43'], 'Чёрный'],
   ['Куртка тактическая «Тактика»', 7990, 1, ['jackets','military'], ['48–50','52–54'], 'Оливковый'],
   ['Перчатки тактические «Грип»', 1290, 0, ['accessories','military'], ['M','L'], 'Оливковый']
@@ -17,7 +17,7 @@ export const demos = examples.map(([name,price,audience,tags,sizes,color],column
     price_kopecks: price * (100 - discount), discount_percent: discount,
     old_price_kopecks: discount ? price * 100 : null, audience, tags: [...tags,'featured'],
     stock: variants.reduce((n, v) => n + v.stock, 0),
-    photos: ['front','back'], attributes: [], variants,
+    photos: ['front','back'], attributes: [{name:'Сезон', value:['Зима','Демисезон','Лето','Всесезонный'][column]}], variants,
     description: 'Демонстрационная модель. Цена, размеры и остатки указаны для примера.'
   }
 })

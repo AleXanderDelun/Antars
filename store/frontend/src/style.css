@@ -206,3 +206,28 @@ article .favorite { position:absolute; top:8px; right:8px }
   .tiles .children a { max-height:150px; width:100% }
   .tiles strong { font-size:clamp(9px,6cqw,20px) }
 }
+.filters { margin:0 0 22px }
+.filter-bar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; font-size:14px; color:#50555c }
+.filter-bar select,.toggle-filters,.price-range input { font:inherit; border-radius:6px; padding:11px 12px }
+.toggle-filters { background:#202329; color:white; font-weight:700; min-width:118px }
+.toggle-filters:hover,.toggle-filters[aria-expanded=true] { background:#ff781b; color:#17191e }
+.filter-bar select,.price-range input { border:1px solid #c9cdd2; background:white; color:#17191e; color-scheme:light }
+.filter-bar select { margin-left:auto }
+.reset-filters { text-decoration:underline; text-underline-offset:3px }
+.filter-fields { margin-top:12px; background:#f5f6f7; border-radius:10px; padding:20px;
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)); gap:20px }
+.filter-fields fieldset { border:0; margin:0; padding:0; min-width:0 }
+.filter-fields legend { font-weight:700; margin-bottom:9px; padding:0 }
+.filter-options { max-height:165px; overflow:auto }
+.filter-fields label { display:flex; align-items:center; gap:8px; min-height:33px; cursor:pointer; font-size:14px; overflow-wrap:anywhere }
+.filter-fields input[type=checkbox] { width:17px; height:17px; flex:none; margin:0; accent-color:#e86100; color-scheme:light }
+.price-range { display:flex; gap:6px; margin-bottom:8px }
+.price-range input { min-width:0; padding:9px; font-size:14px }
+.price-range input::placeholder { color:#555 }
+.filter-fields small { color:#a32b07 }
+@media(max-width:600px) {
+  .filter-bar select { width:100% }
+  .filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); padding:14px; gap:14px }
+  .filter-fields fieldset:first-child { grid-column:1/-1 }
+  .filter-fields label { min-height:40px }
+}
