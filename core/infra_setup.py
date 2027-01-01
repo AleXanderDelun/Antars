@@ -28,6 +28,7 @@ def initialize(path: Path):
     redis = add("REDIS_PASSWORD", token_hex(24))
     rabbit = add("RABBITMQ_PASSWORD", token_hex(24))
     add("POSTGRES_PASSWORD", token_hex(24))
+    add("POSTGRES_PORT", "5433")
     add("REDIS_URL", f"redis://:{quote(redis, safe='')}@127.0.0.1:6379/0")
     add("AMQP_URL", f"amqp://antars:{quote(rabbit, safe='')}@127.0.0.1:5672/antars")
     add("EMAIL_VERIFICATION_SECRET", token_hex(32))
@@ -60,4 +61,4 @@ def run():
     except (ValueError, OSError) as error:
         raise SystemExit(str(error)) from None
     print(f".env: добавлено параметров — {n}. Существующие параметры сохранены.")
-    print("Почта автоматически не включается. Запустите: docker compose up -d redis rabbitmq")
+    print("Почта автоматически не включается. Для PostgreSQL: docker compose --profile postgres up -d postgres")

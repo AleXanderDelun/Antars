@@ -1,7 +1,12 @@
 import asyncio
+import os
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from admin.routers import auth
@@ -15,14 +20,39 @@ ITEM = {"name": "Куртка", "sku": "ан-01", "stock": 5, "price_kopecks": 1
 
 @pytest.fixture
 def client(tmp_path):
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
+    # By default isolated SQLite files. Opt-in PostgreSQL creates a new
+    # temporary database per test; the supplied database is never modified.
+    pg_url = os.getenv("ANTARS_TEST_POSTGRES_URL")
+    admin_engine = None
+    database = None
+    if pg_url:
+        base = make_url(pg_url)
+        if base.drivername != "postgresql+asyncpg":
+            pytest.fail("ANTARS_TEST_POSTGRES_URL must use postgresql+asyncpg")
+        database = "antars_api_" + uuid4().hex
+        admin_engine = create_async_engine(base, isolation_level="AUTOCOMMIT", poolclass=NullPool,
+                                           hide_parameters=True)
+        async def create_database():
+            async with admin_engine.connect() as conn:
+                await conn.execute(text(f'CREATE DATABASE "{database}"'))
+        asyncio.run(create_database())
+        url = base.set(database=database)
+    else:
+        url = f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"
+    # TestClient admin/store run in distinct loops. Production runs each app
+    # in its own process; NullPool keeps the test fixture loop-independent.
+    engine = create_async_engine(url, poolclass=NullPool, hide_parameters=True)
     session = async_sessionmaker(engine, expire_on_commit=False)
 
     async def prepare():
         async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+            from core.postgres_transfer import upgrade
+            await conn.run_sync(upgrade)
         async with session() as db:
             db.add(Administrator(id=1, username="admin", role="owner", password_hash=auth.hasher.hash(PASSWORD)))
+            await db.flush()
+            if pg_url:
+                await db.execute(text("SELECT setval(pg_get_serial_sequence('administrators','id'),1)"))
             await db.commit()
         await engine.dispose()
 
@@ -30,15 +60,31 @@ def client(tmp_path):
         async with session() as db:
             yield db
 
-    asyncio.run(prepare())
-    app.dependency_overrides[get_session] = override_session
     try:
+        asyncio.run(prepare())
+        app.dependency_overrides[get_session] = override_session
         with TestClient(app, base_url="http://127.0.0.1:8001") as client:
+            client.test_session_factory = session
             yield client
     finally:
         app.dependency_overrides.clear()
         auth.attempts.clear()
         asyncio.run(engine.dispose())
+        if admin_engine:
+            async def drop_database():
+                try:
+                    async with admin_engine.connect() as conn:
+                        await conn.execute(text(f'DROP DATABASE "{database}"'))
+                finally:
+                    await admin_engine.dispose()
+            asyncio.run(drop_database())
+
+
+def db_rows(client, stmt):
+    async def read():
+        async with client.test_session_factory() as session:
+            return (await session.execute(stmt)).all()
+    return asyncio.run(read())
 
 
 def login(client):
@@ -107,7 +153,7 @@ def test_expiration(client, monkeypatch):
 
 
 def test_password_not_echoed_and_session_hashed(client, tmp_path):
-    import sqlite3
+    from core.models import AdminSession
     from core.crud.sessions import digest
 
     invalid = "sensitive" * 20
@@ -115,10 +161,9 @@ def test_password_not_echoed_and_session_hashed(client, tmp_path):
     assert result.status_code == 422 and invalid not in result.text
     login(client)
     token = client.headers["Authorization"].split()[1]
-    with sqlite3.connect(tmp_path / "test.db") as db:
-        assert db.execute("SELECT token_hash FROM admin_sessions").fetchall() == [(digest(token),)]
-        assert client.post("/api/logout").status_code == 204
-        assert db.execute("SELECT count(*) FROM admin_sessions").fetchone() == (0,)
+    assert db_rows(client, select(AdminSession.token_hash)) == [(digest(token),)]
+    assert client.post("/api/logout").status_code == 204
+    assert db_rows(client, select(func.count()).select_from(AdminSession)) == [(0,)]
 
 
 def test_rolls_back_after_flush(client, monkeypatch):
@@ -303,6 +348,10 @@ def test_banner_buttons(client):
     url = "/api/categories"
     assert client.patch(url + "/work/banner", json={"label": None}).status_code == 401
     login(client)
+    initial = client.get(url).json()
+    for row in initial:
+        if row.get("banner_label") is not None:
+            assert client.patch(url + "/" + row["key"] + "/banner", json={"label": None}).is_success
     keys = [client.post(url, json={"name": name}).json()["key"] for name in ("А", "Б", "В")]
 
     def set_label(i, label):
@@ -314,7 +363,7 @@ def test_banner_buttons(client):
     assert set_label(2, "СИЗ").status_code == 409
     assert set_label(0, None).json()["banner_label"] is None
     assert set_label(2, "СИЗ").status_code == 200
-    assert len(client.get(url).json()) == 3
+    assert len(client.get(url).json()) == len(initial) + 3
 
 
 def test_category_tree(client, tmp_path, monkeypatch):
@@ -333,7 +382,7 @@ def test_category_tree(client, tmp_path, monkeypatch):
 
     try:
         with TestClient(store) as buyer:
-            root = create("Спецодежда").json()["key"]
+            root = create("Тестовая спецодежда").json()["key"]
             child = create("Женщины", root).json()["key"]
             leaf = create("Куртки", child).json()["key"]
             assert create("Летние", leaf).status_code == 422
@@ -349,7 +398,7 @@ def test_category_tree(client, tmp_path, monkeypatch):
             src = "/api/catalog/categories/" + leaf + "/cover/" + photo
             assert buyer.get(src).headers["content-type"] == "image/webp"
             assert client.patch(url + root + "/display", json={"visible": False}).is_success
-            assert not buyer.get("/api/catalog").json()["categories"]
+            assert not {root, child, leaf, other}.intersection(r["key"] for r in buyer.get("/api/catalog").json()["categories"])
             assert buyer.get(src).status_code == 404
             assert client.get(path).is_success
             assert client.delete(path).status_code == 204
@@ -798,7 +847,7 @@ def test_backoffice_customer_blocking(client,buyer):
 
 
 def test_email_verification_and_admin_status(client,buyer,tmp_path,monkeypatch):
-    import sqlite3
+    from core.models import Customer, Notification
     from time import time
     from pydantic import SecretStr
     from core.config import settings
@@ -815,9 +864,8 @@ def test_email_verification_and_admin_status(client,buyer,tmp_path,monkeypatch):
     monkeypatch.setattr(settings,"email_verification_secret",SecretStr("test-email-secret-"*3))
     assert buyer.post("/api/account/email/request",headers=headers).status_code==202
     assert buyer.post("/api/account/email/request",headers=headers).status_code==429
-    with sqlite3.connect(tmp_path/"test.db") as db:
-        id,eventid,addr=db.execute("select id,email_verification_id,email from customers").fetchone()
-        assert db.execute("select count(*) from notification_outbox where topic='email.verify'").fetchone()==(1,)
+    id,eventid,addr=db_rows(client,select(Customer.id,Customer.email_verification_id,Customer.email))[0]
+    assert db_rows(client,select(func.count()).select_from(Notification).where(Notification.topic=="email.verify"))==[(1,)]
     code=verification_code(id,addr,eventid)
     assert buyer.post("/api/account/email/confirm",headers=headers,json={"code":"Я"*20}).status_code==400
     assert buyer.post("/api/account/email/confirm",headers=headers,json={"code":"0"*20}).status_code==400

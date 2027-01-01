@@ -44,15 +44,15 @@ services:
     profiles: ["postgres"]
     restart: unless-stopped
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     environment:
-      POSTGRES_DB: antars
+      POSTGRES_DB: "${POSTGRES_DB:-antars}"
       POSTGRES_USER: antars
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U antars -d antars"]
+      test: ["CMD-SHELL", "pg_isready -U antars -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5

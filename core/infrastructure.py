@@ -68,7 +68,7 @@ async def check():
 
     ok = True
     try:
-        ok &= await probe("База данных и миграции", database_ready)
+        ok &= await probe(f"База данных ({db_assist.engine.dialect.name}) и миграции", database_ready)
         for label, configured, action in (
             ("Redis", settings.redis_url, redis), ("RabbitMQ", settings.amqp_url, rabbit),
         ):

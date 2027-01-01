@@ -4,8 +4,16 @@ import argparse
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("service", nargs="?", choices=["store", "admin", "worker", "migrate", "check", "infra-init"], default="store")
-    service = parser.parse_args().service
+    parser.add_argument("service", nargs="?", choices=["store", "admin", "worker", "migrate", "check", "infra-init", "to-postgres"], default="store")
+    parser.add_argument("--confirm-stopped", action="store_true", help="магазин, админка и worker остановлены")
+    parser.add_argument("--copy-only", action="store_true", help="перенос без изменения DATABASE_URL")
+    args = parser.parse_args()
+    service = args.service
+    if service == "to-postgres":
+        from core.postgres_transfer import run
+        return run(args.confirm_stopped, args.copy_only)
+    if args.confirm_stopped or args.copy_only:
+        parser.error("Эти параметры предназначены только для to-postgres")
     if service == "admin":
         from admin.main import run
     elif service == "worker":

@@ -21,7 +21,9 @@ async def run():
         await db_assist.dispose()
 
 
-if context.is_offline_mode():
+if context.config.attributes.get("connection") is not None:
+    migrate(context.config.attributes["connection"])
+elif context.is_offline_mode():
     context.configure(url=settings.database_url.get_secret_value(), target_metadata=Base.metadata,
                       literal_binds=True, dialect_opts={"paramstyle": "named"})
     with context.begin_transaction():

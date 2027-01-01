@@ -242,7 +242,7 @@ def test_local_infra_init_preserves_settings(tmp_path):
     path = tmp_path / ".env"
     before = b"DATABASE_URL=sqlite+aiosqlite:///existing.db\nSHOW_DEMO_PRODUCTS=false\n"
     path.write_bytes(before)
-    assert initialize(path) == 7
+    assert initialize(path) == 8
     values = dotenv_values(path)
     assert values["DATABASE_URL"].endswith("existing.db")
     assert values["SHOW_DEMO_PRODUCTS"] == "false"
