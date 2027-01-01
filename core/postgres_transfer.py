@@ -52,19 +52,22 @@ def local_postgres_url(values: dict) -> URL:
         raise TransferError("В .env нет POSTGRES_PASSWORD. Сначала выполните uv run main.py infra-init.")
     port_string = values.get("POSTGRES_PORT", "5433")
     database = values.get("POSTGRES_DB", "antars")
+    username = values.get("POSTGRES_USER", "antars")
     try:
         port = int(port_string)
         if not 1 <= port <= 65535:
             raise ValueError()
     except (ValueError, TypeError):
         raise TransferError("Проверьте POSTGRES_PORT в .env.") from None
-    if not database:
+    if not username or not username.strip():
+        raise TransferError("Пустое имя POSTGRES_USER.")
+    if not database or not database.strip():
         raise TransferError("Пустое имя POSTGRES_DB.")
     for key, value in (("POSTGRES_PASSWORD", password), ("POSTGRES_PORT", str(port)),
-                       ("POSTGRES_DB", database)):
+                       ("POSTGRES_DB", database), ("POSTGRES_USER", username)):
         if key in os.environ and os.environ[key] != value:
             raise TransferError(f"Переменная {key} в терминале отличается от .env. Уберите конфликт.")
-    return URL.create("postgresql+asyncpg", username="antars", password=password,
+    return URL.create("postgresql+asyncpg", username=username, password=password,
                       host="127.0.0.1", port=port, database=database)
 
 

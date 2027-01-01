@@ -61,4 +61,6 @@ def run():
     except (ValueError, OSError) as error:
         raise SystemExit(str(error)) from None
     print(f".env: добавлено параметров — {n}. Существующие параметры сохранены.")
-    print("Почта автоматически не включается. Для PostgreSQL: docker compose --profile postgres up -d postgres")
+    print("Почта автоматически не включается.")
+    print("Если PostgreSQL уже запущен, настройте POSTGRES_PORT, POSTGRES_USER, POSTGRES_DB и POSTGRES_PASSWORD в .env.")
+    print("Только для новой отдельной базы: docker compose --profile postgres up -d postgres")

@@ -18,8 +18,27 @@ from core.models import Administrator, Base, BusinessRequest, Category, Customer
 from core.models.product import Variant
 from core.postgres_transfer import (
     TransferError, backup_sqlite, check_schema, copy_and_verify, lock_sqlite,
-    sqlite_path, switch_env, table_fingerprint, transfer, upgrade,
+    local_postgres_url, sqlite_path, switch_env, table_fingerprint, transfer, upgrade,
 )
+
+
+def test_existing_postgres_connection_settings(monkeypatch):
+    for key in ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_PORT", "POSTGRES_DB"):
+        monkeypatch.delenv(key, raising=False)
+    values = {"POSTGRES_USER": "shop_role", "POSTGRES_PASSWORD": "safe?%#@/!",
+              "POSTGRES_PORT": "5432", "POSTGRES_DB": "shop_db"}
+    url = local_postgres_url(values)
+    assert url.drivername == "postgresql+asyncpg"
+    assert (url.username, url.password, url.host, url.port, url.database) == (
+        "shop_role", "safe?%#@/!", "127.0.0.1", 5432, "shop_db")
+    assert make_url(url.render_as_string(hide_password=False)) == url
+    default = local_postgres_url({"POSTGRES_PASSWORD": "secret"})
+    assert (default.username, default.port, default.database) == ("antars", 5433, "antars")
+    with pytest.raises(TransferError, match="POSTGRES_USER"):
+        local_postgres_url({**values, "POSTGRES_USER": ""})
+    monkeypatch.setenv("POSTGRES_USER", "different")
+    with pytest.raises(TransferError, match="POSTGRES_USER"):
+        local_postgres_url(values)
 
 
 def test_locked_sqlite_backup_includes_wal(tmp_path):

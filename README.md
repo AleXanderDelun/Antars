@@ -394,16 +394,64 @@ Docker Compose отвечает только за Redis, RabbitMQ и PostgreSQL.
    git pull --ff-only origin feature/admin
    uv sync --locked
    uv run main.py infra-init
+   ```
+
+   Выберите один из двух вариантов PostgreSQL.
+
+   **А. Уже установлен PostgreSQL 18 (например, контейнер shop-postgres на 5432).**
+   Второй контейнер не запускайте. Для магазина рекомендуется отдельная
+   пустая база и отдельная роль без прав суперпользователя. Сначала войдите
+   в psql от владельца существующего контейнера:
+
+   ```bash
+   docker exec -it shop-postgres sh -c 'exec psql -U "${POSTGRES_USER:-postgres}" -d postgres'
+   ```
+
+   Проверьте имена командами `\du antars` и `\l antars`. Только если
+   обе проверки показали, что роль и база отсутствуют, создайте их:
+
+   ```sql
+   CREATE ROLE antars LOGIN;
+   \password antars
+   CREATE DATABASE antars OWNER antars;
+   \q
+   ```
+
+   При запросе пароля введите дважды значение POSTGRES_PASSWORD из локального
+   .env (infra-init уже его сгенерировал). Не отправляйте пароль в чат.
+   Если роль или база уже существуют, не удаляйте их и не сбрасывайте пароль:
+   выберите новые имена либо используйте известные действующие реквизиты
+   собственной пустой базы. Укажите в .env:
+
+   ```dotenv
+   POSTGRES_PORT=5432
+   POSTGRES_USER=antars
+   POSTGRES_DB=antars
+   # POSTGRES_PASSWORD уже задан; должен совпадать с паролем этой роли
+   ```
+
+   Не меняйте DATABASE_URL вручную до переноса. Запустите только нужные
+   дополнительные сервисы:
+
+   ```bash
+   docker compose up -d redis rabbitmq
+   docker compose ps
+   ```
+
+   **Б. PostgreSQL ещё не установлен: отдельный контейнер проекта.**
+
+   ```bash
    docker compose --profile postgres up -d postgres redis rabbitmq
    docker compose ps
    ```
 
-   Дождитесь статуса healthy у PostgreSQL. На компьютере используется
-   **127.0.0.1:5433** (внутри контейнера 5432), чтобы не конфликтовать с
-   другим PostgreSQL на 5432. Если 5433 занят, задайте другой свободный
-   POSTGRES_PORT в .env **до** запуска контейнера. POSTGRES_PASSWORD
-   генерируется infra-init, настройки существующей SQLite сохраняются.
-   Контейнер antars использует отдельный том postgres_data.
+   Дождитесь статуса healthy. Контейнер проекта использует PostgreSQL 18
+   и порт 127.0.0.1:5433 по умолчанию. Для новой установки используется
+   том postgres18_data с точкой монтирования /var/lib/postgresql.
+   Старый том PostgreSQL 17 (postgres_data) не используется и не удаляется.
+   Если вы уже хранили данные в PostgreSQL 17, не запускайте эту процедуру
+   как обновление: необходим отдельный перенос между версиями.
+   Задайте свободный POSTGRES_PORT в .env до первого запуска.
 3. Из корня проекта выполните:
 
    ```bash
