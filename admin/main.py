@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from admin.routers import auth, products, categories, photos, orders, commerce
+from admin.routers import auth, products, categories, photos, orders, commerce, business
 from admin.setup import setup
 from core.database import lifespan
 from core.frontend import build
@@ -33,6 +33,7 @@ app.include_router(categories.router, prefix="/api")
 app.include_router(photos.router, prefix="/api")
 app.include_router(orders.router, prefix="/api")
 app.include_router(commerce.router, prefix="/api")
+app.include_router(business.router, prefix="/api")
 app.mount("/", StaticFiles(directory=frontend / "dist", html=True, check_dir=False))
 
 

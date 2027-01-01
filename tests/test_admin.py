@@ -616,3 +616,62 @@ def test_checkout_tracking_and_cancel(client, buyer):
     assert client.patch(path + "/tracking", json={**track,"version":4,"shipment_status":"delivered"}).is_success
     assert client.patch(path, json={"version":5,"status":"completed"}).is_success
     attempts.clear()
+
+
+def test_business_flow(client, buyer):
+    from store.routers.account import attempts
+    attempts.clear()
+    login(client)
+    client.post("/api/products", json={**ITEM, "published": True, "stock": 300})
+    product = buyer.get("/api/catalog").json()["products"][0]
+    def register(email):
+        token = buyer.post("/api/account/register", json={"email":email,"password":"business-test-pass"}).json()["token"]
+        return {"Authorization":"Bearer "+token}
+    auth = register("corp@example.org")
+    other = register("other@example.org")
+    root = "/api/business"
+    assert buyer.get(root).status_code == 401
+    organization = dict(name="ООО Тест",inn="1234567890",kpp="123456789",ogrn="",address="Москва, дом 1",
+                        contact="Иван",phone="+79001234567")
+    request = dict(method="pickup",lines=[dict(product_id=product["id"],quantity=120)])
+    assert buyer.post(root+"/requests",headers=auth,json=request).status_code == 422
+    assert buyer.put(root+"/organization",headers=auth,json=organization).is_success
+    row = buyer.post(root+"/requests",headers=auth,json=request).json()
+    path = root+"/requests/"+str(row["id"])
+    offer = dict(version=1, prices=[120000], delivery_fee=0, valid_days=5, terms="Оптовый заказ")
+    assert client.put(path+"/offer",json=offer).status_code == 409
+    org = client.get(root).json()["organizations"][0]
+    assert client.patch(root+"/organizations/"+str(org["customer_id"]),json={"version":org["version"],"verified":True}).is_success
+    seller = dict(name="ООО Поставщик",inn="1234567890",kpp="",ogrn="",address="Москва, дом 2",
+                  bank="Тестовый банк",bik="123456789",account="12345678901234567890",
+                  correspondent="12345678901234567890",tax_note="Тестовые условия")
+    assert client.put(root+"/seller",json=seller).is_success
+    offered = client.put(path+"/offer",json=offer).json()
+    assert offered["offer"]["total"] == 14400000
+    quote = buyer.get(path+"/offer.pdf",headers=auth)
+    assert quote.status_code == 200 and quote.content.startswith(b"%PDF")
+    assert buyer.get(path+"/offer.pdf",headers=other).status_code == 404
+    assert buyer.get(path+"/invoice.pdf",headers=auth).status_code == 409
+    assert buyer.post(path+"/accept",headers=other,json={"version":2}).status_code == 404
+    assert buyer.post(path+"/accept",headers=auth,json={"version":1}).status_code == 409
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 300
+    accepted = buyer.post(path+"/accept",headers=auth,json={"version":2}).json()
+    assert accepted["status"] == "accepted"
+    assert buyer.post(path+"/accept",headers=auth,json={"version":2}).json()["order_id"] == accepted["order_id"]
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 180
+    assert buyer.get(path+"/invoice.pdf",headers=auth).content.startswith(b"%PDF")
+    assert buyer.get(path+"/invoice.pdf",headers=other).status_code == 404
+    assert buyer.get("/api/account/orders",headers=auth).json()[0]["total"] == 14400000
+    assert buyer.post(path+"/repeat",headers=auth).json()["lines"][0]["quantity"] == 120
+    assert buyer.post(f"/api/account/orders/{accepted['order_id']}/cancel",headers=auth,json={"version":1}).is_success
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 300
+    assert buyer.get(path+"/invoice.pdf",headers=auth).status_code == 409
+    too_large = buyer.post(root+"/requests", headers=auth, json={
+        "method":"pickup","lines":[{"product_id":product["id"],"quantity":400}]}).json()
+    large_path = root+"/requests/"+str(too_large["id"])
+    assert client.put(large_path+"/offer",json=offer).is_success
+    assert buyer.post(large_path+"/accept",headers=auth,json={"version":2}).status_code == 409
+    latest = buyer.get(root,headers=auth).json()["requests"][0]
+    assert latest["status"] == "offered" and latest["order_id"] is None
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 300
+    attempts.clear()

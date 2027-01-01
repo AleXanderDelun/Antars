@@ -1,6 +1,7 @@
 import Filters from './Filters'
 import { filterItems } from './filters'
 import Account from './Account'
+import Business from './Business'
 import {useAccount} from './useAccount'
 import Checkout from './Checkout'
 import { money, Price, Favorite, Heart } from './Shopping'
@@ -71,7 +72,6 @@ function ProductCard({ item, favorites, basket, quantity, change }) {
 }
 
 const info = {
-  business: 'Раздел для корпоративных заказов готовится. Заявки пока не принимаются.',
   help: 'Выберите раздел в каталоге. Чтобы увидеть другой ракурс, наведите курсор на фото или нажмите счётчик фотографий. Нажмите на фото, чтобы открыть товар. Количество товаров в корзине можно изменить кнопками «+» и «−».'
 }
 
@@ -163,6 +163,24 @@ export default function App() {
   if (!searching && key === 'sale') candidates.sort((a,b) => b.discount_percent - a.discount_percent)
 
   const visible = canFilter ? filterItems(candidates,filters,matches) : candidates
+  async function repeatOrder(order) {
+    const response = await fetch('/api/catalog')
+    if (!response.ok) throw Error('Каталог недоступен')
+    const result = await response.json()
+    if (result.show_demo_products) result.products = [...result.products,...demos]
+    setData(result)
+    const available = result.products.filter(p=>p.column===undefined).flatMap(linesFor)
+    let added=0, limited=0
+    const changes=[]
+    for (const l of order.lines) {
+      const match=available.find(v=>v.id===l.product_id && (v.variant??null)===l.variant)
+      const n=match?Math.min(l.quantity,100,Math.max(0,match.stock-(cart[match.line]||0)),100-(cart[match.line]||0)):0
+      if(n>0){changes.push([match.line,n]);added+=n}
+      if(n<l.quantity)limited+=1
+    }
+    if(added)setCart(old=>{const next={...old};for(const [id,n] of changes)next[id]=Math.min(100,(next[id]||0)+n);return next})
+    return 'Добавлено '+added+' шт. по актуальным ценам.'+(limited?' Часть позиций недоступна или ограничена остатком.':'')
+  }
   if (account.loading) return <p role="status">Загрузка магазина…</p>
   return <>
     <header>
@@ -223,7 +241,7 @@ export default function App() {
           <h2>{searching ? 'Результаты поиска' : home ? 'Все товары' : page.label}</h2>
         </div>
         {!searching && subs?.length > 0 && (showTiles ? <CategoryTiles rows={subs} routes={routes}/> : <div className="sub">{subs.map(link)}</div>)}
-        {!searching && key==='account' ? <Account account={account}/> : !searching && info[key] ? <p>{info[key]}</p> : <>
+        {!searching && key==='account' ? <Account account={account} onRepeat={repeatOrder}/> : !searching && key==='business' ? <Business key={profile?.email || 'guest'} profile={profile} products={products} onAccepted={()=>fetch('/api/catalog').then(r=>r.ok?r.json():null).then(result=>{if(result){if(result.show_demo_products)result.products=[...result.products,...demos];setData(result)}}).catch(()=>{})}/> : !searching && info[key] ? <p>{info[key]}</p> : <>
           {canFilter && candidates.length > 0 && <Filters items={candidates} routes={routes} matches={matches}
             value={filters} update={value => setSelection({scope,value})} count={visible.length}/>}
           {basket && receipt && <div className="receipt" role="status">

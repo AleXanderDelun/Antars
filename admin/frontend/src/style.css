@@ -92,3 +92,8 @@ article > select { max-width:100%; margin-bottom:18px }
 .commerce-row label { flex:1 1 175px; min-width:0 }
 .commerce-form input,.commerce-form select,.commerce-form textarea { margin-bottom:0; max-width:100% }
 .commerce-form p { font-size:14px; color:#535852 }
+.business-admin details { padding:14px 0;border-bottom:1px solid #ddd }
+.business-admin summary { cursor:pointer;font-weight:600 }
+.business-price { display:flex;flex-wrap:wrap;gap:12px;align-items:center;border-bottom:1px solid #ddd }
+.business-price p { flex:1 1 200px;overflow-wrap:anywhere }
+.business-price label { flex:0 1 190px }

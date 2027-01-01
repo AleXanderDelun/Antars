@@ -261,3 +261,7 @@ article .favorite { position:absolute; top:8px; right:8px }
 .checkout-totals div { display:flex; justify-content:space-between; gap:12px; padding:6px 0 }
 .checkout-totals dd { text-align:right; margin:0 }
 .checkout button[type=button] { margin:5px 5px 5px 0 }
+.corporate select,.corporate textarea { display:block;width:100%;margin-top:5px;padding:12px;border:1px solid #bec3c8;border-radius:6px;background:white;color:#17191e;font:inherit }
+.corporate-message,.corporate-history { grid-column:1/-1 }
+.corporate-line { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #ddd }
+.corporate .primary { display:inline-block }

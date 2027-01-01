@@ -5,10 +5,11 @@ import {money} from './Shopping'
 const modes = {login:'Войти',register:'Создать аккаунт',recover:'Восстановить доступ'}
 const statuses = {new:'Новый',confirmed:'Подтверждён',ready:'Готов к выдаче или отправке',completed:'Завершён',cancelled:'Отменён'}
 
-function History() {
+function History({onRepeat}) {
   const [orders,setOrders]=useState(null)
   const [failed,setFailed]=useState(false)
   const [error,setError]=useState('')
+  const [notice,setNotice]=useState('')
   const [busy,setBusy]=useState(false)
   async function cancel(order) {
     if (!confirm('Отменить заказ №'+order.number+'?')) return
@@ -26,6 +27,7 @@ function History() {
   useEffect(()=>{load()},[])
   return <section><h3>Мои заказы</h3>
     <button className="text-action" onClick={load}>Обновить статусы</button>
+    {notice && <p role="status">{notice} <a href="#cart">Открыть корзину</a></p>}
     {error && <p role="alert">{error}</p>}
     {failed ? <p role="alert">Не удалось загрузить заказы</p> : !orders ? <p>Загрузка…</p> :
       orders.length===0 ? <p>Здесь появятся заказы, оформленные после входа.</p> :
@@ -39,12 +41,16 @@ function History() {
           {' · '+({in_transit:'В пути',delivered:'Доставлен'}[o.shipment_status] || 'Подготовка отправления')}</p>}
         {o.lines.map((l,i)=><p key={i}>{[l.name,l.color,l.size,l.height].filter(Boolean).join(' · ')}
           {' — '}{l.quantity} шт. × {money(l.price)}</p>)}
+        <button className="text-action" disabled={busy} onClick={async()=>{
+          setBusy(true);setError('');setNotice('')
+          try{setNotice(await onRepeat(o))}catch(e){setError(e.message)}finally{setBusy(false)}
+        }}>Повторить заказ</button>
         {['new','confirmed'].includes(o.status) && <button className="text-action" disabled={busy} onClick={()=>cancel(o)}>Отменить заказ</button>}
       </details>)}
   </section>
 }
 
-export default function Account({account}) {
+export default function Account({account,onRepeat}) {
   const {profile,code,dismiss,enter,save,logout}=account
   const [mode,setMode]=useState('login')
   const [busy,setBusy]=useState(false)
@@ -88,6 +94,7 @@ export default function Account({account}) {
       run(async()=>{await save({...data,addresses:addresses.map(s=>s.trim())});setMessage('Данные сохранены')})
     }}>
       <h3>{profile.email}</h3>
+      <p><a href="#business">Корпоративные закупки →</a></p>
       <label>Имя<input name="name" defaultValue={profile.name} maxLength={120} autoComplete="name"/></label>
       <label>Телефон<input type="tel" name="phone" defaultValue={profile.phone} maxLength={32} autoComplete="tel"/></label>
       <h3>Адреса доставки</h3>
@@ -101,6 +108,6 @@ export default function Account({account}) {
       <div><button className="primary" disabled={busy}>Сохранить</button>
         <button className="text-action" disabled={busy} type="button" onClick={()=>run(logout)}>Выйти</button></div>
     </form>
-    <History/>
+    <History onRepeat={onRepeat}/>
   </div>
 }

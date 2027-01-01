@@ -85,7 +85,7 @@ async def quote(db, data):
     return await commerce.estimate(db, subtotal, data.method, data.promo_code)
 
 
-async def place(db, data, customer_id=None):
+async def place(db, data, customer_id=None, *, wholesale_fee=None):
     existing = await by_key(db, data.request_key)
     if existing:
         return await existing_receipt(db, existing, data, customer_id)
@@ -102,7 +102,7 @@ async def place(db, data, customer_id=None):
         item = items.get(line.product_id)
         if not item or item.archived or not item.published:
             conflict("Товар больше не продаётся")
-        if item.selling_price != line.price:
+        if wholesale_fee is None and item.selling_price != line.price:
             conflict("Цена изменилась. Обновите корзину.")
         rows = targets(item, line.variant)
         for row in rows:
@@ -113,8 +113,13 @@ async def place(db, data, customer_id=None):
         snapshot.append(dict(**line.model_dump(), name=item.name, sku=item.sku,
                              size=getattr(option, "size", ""), height=getattr(option, "height", ""),
                              color=getattr(option, "color", "")))
-        order.total += item.selling_price * line.quantity
-    quote = await commerce.estimate(db, order.total, data.method, data.promo_code, lock=True)
+        order.total += line.price * line.quantity
+    if wholesale_fee is None:
+        quote = await commerce.estimate(db, order.total, data.method, data.promo_code, lock=True)
+    else:
+        # Only the accepted, stored corporate offer can supply these values.
+        quote = dict(subtotal=order.total, promo_discount=0, delivery_fee=wholesale_fee,
+                     total=order.total + wholesale_fee)
     if data.expected_total is not None and (data.expected_total != quote["total"] or
                                             data.expected_delivery != quote["delivery_fee"]):
         conflict("Стоимость изменилась. Пересчитайте заказ.")

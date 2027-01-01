@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from core.database import lifespan
 from core.frontend import build
-from store.routers import health, catalog, orders, account
+from store.routers import health, catalog, orders, account, business
 
 frontend = Path(__file__).resolve().parent / "frontend"
 app = FastAPI(title="Антарс — интернет-магазин спецодежды", lifespan=lifespan)
@@ -16,6 +16,7 @@ app.include_router(health.router, prefix="/api")
 app.include_router(catalog.router, prefix="/api")
 app.include_router(orders.router, prefix="/api")
 app.include_router(account.router, prefix="/api")
+app.include_router(business.router, prefix="/api")
 
 
 @app.exception_handler(RequestValidationError)
