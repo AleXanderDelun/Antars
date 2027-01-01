@@ -164,3 +164,29 @@ export function Audit({request,run,busy}){
     {more&&<button disabled={busy} onClick={()=>run(()=>load(true))}>Показать ещё</button>}
   </article>
 }
+
+const deliveryStates={pending:'Ожидает',sending:'Отправляется',retry:'Повторная попытка',sent:'Отправлено',skipped:'Пропущено',failed:'Ошибка'}
+export function Notifications({request,run,busy}){
+  const [data,setData]=useState(null)
+  async function load(){setData(await request('notifications'))}
+  useEffect(()=>{run(load)},[])
+  return <article>
+    <section><h1>Почтовые уведомления</h1><button disabled={busy} onClick={()=>run(load)}>Обновить</button></section>
+    {data&&<>
+      <p>Почта: {data.email_enabled?'включена':'выключена'} · Redis: {data.redis_configured?'настроен':'не настроен'} · RabbitMQ: {data.rabbitmq_configured?'настроен':'не настроен'}</p>
+      <p className="chart-caption">Настройки подключения не означают, что сервисы доступны. Проверка: uv run main.py check.</p>
+      <div className="metrics">{[
+        ['В очереди БД',data.outbox_pending],['Отправлено',data.counts.sent||0],
+        ['В обработке / повторе',(data.counts.pending||0)+(data.counts.sending||0)+(data.counts.retry||0)],
+        ['Ошибки',data.counts.failed||0],['Пропущено',data.counts.skipped||0]
+      ].map(([label,value])=><div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+      {data.outbox_oldest&&<p>Старейшее событие в БД: {new Date(data.outbox_oldest*1000).toLocaleString('ru-RU')}</p>}
+      <h2>Последние события</h2>
+      <p className="chart-caption">Адреса, коды и содержание писем не сохраняются здесь.</p>
+      <div className="scroll"><table><thead><tr>{['Событие','Статус','Попытки','Дата','Ошибка'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{data.recent.map(r=><tr key={r.id}><td>{r.topic}<br/><small>{r.id}</small></td>
+          <td>{deliveryStates[r.state]||r.state}</td><td>{r.attempts}</td><td>{new Date(r.updated*1000).toLocaleString('ru-RU')}</td><td>{r.error||'—'}</td></tr>)}</tbody></table></div>
+      {!data.recent.length&&<p>Пока нет обработанных сообщений</p>}
+    </>}
+  </article>
+}

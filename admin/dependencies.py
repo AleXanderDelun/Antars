@@ -27,7 +27,7 @@ async def transaction(session: AsyncSession = Depends(get_session)):
 DB = Annotated[AsyncSession, Depends(transaction, scope="function")]
 
 ROLE_SECTIONS = {
-    "owner": ["dashboard","products","categories","warehouse","orders","commerce","business","customers","staff","audit"],
+    "owner": ["dashboard","products","categories","warehouse","orders","commerce","business","customers","staff","audit","notifications"],
     "catalog": ["products","categories","warehouse"],
     "sales": ["orders","commerce","business","customers"],
     "analyst": ["dashboard"],

@@ -16,6 +16,9 @@ class Customer(IdMixin, Base):
     favorites: Mapped[list] = mapped_column(JSON, default=list)
     revision: Mapped[int] = mapped_column(default=1)
     blocked: Mapped[bool] = mapped_column(default=False, server_default=false())
+    email_verified_at: Mapped[int | None] = mapped_column(BigInteger)
+    email_verification_id: Mapped[str | None] = mapped_column(String(32))
+    email_verification_requested: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class CustomerSession(Base):

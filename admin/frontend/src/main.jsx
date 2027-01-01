@@ -1,5 +1,5 @@
 import Orders from './Orders'
-import { Dashboard, Warehouse, Customers, Staff, Audit, ExcelProducts } from './Backoffice'
+import { Dashboard, Warehouse, Customers, Staff, Audit, ExcelProducts, Notifications } from './Backoffice'
 import Commerce from './Commerce'
 import Business from './Business'
 import { PriceFields, kopecks, discounted } from './PriceFields'
@@ -156,7 +156,7 @@ function App() {
     {error && <button onClick={identify}>Повторить</button>}
     <button className="link" onClick={()=>{clearSession();setError('')}}>Выйти</button></main>
   const tabs = {dashboard:'Обзор',products:'Товары',categories:'Категории и профессии',warehouse:'Склад',
-    orders:'Заказы',commerce:'Доставка и промокоды',business:'Корпоративные клиенты',customers:'Покупатели',staff:'Сотрудники',audit:'Журнал'}
+    orders:'Заказы',commerce:'Доставка и промокоды',business:'Корпоративные клиенты',customers:'Покупатели',staff:'Сотрудники',audit:'Журнал',notifications:'Уведомления'}
   const roleNames = {owner:'Владелец',catalog:'Каталог и склад',sales:'Менеджер продаж',analyst:'Аналитик'}
   const shown = items?.filter(p => {
     const free = p.stock - p.reserved
@@ -189,6 +189,7 @@ function App() {
         manage === 'warehouse' ? <Warehouse request={request} run={run} busy={busy}/> :
         manage === 'customers' ? <Customers request={request} run={run} busy={busy}/> :
         manage === 'staff' ? <Staff request={request} run={run} busy={busy}/> :
+        manage === 'notifications' ? <Notifications request={request} run={run} busy={busy}/> :
         manage === 'audit' ? <Audit request={request} run={run} busy={busy}/> :
         manage === 'business' ? <Business request={request} run={run} busy={busy} currency={currency}/> :
         manage === 'commerce' ? <Commerce request={request} run={run} busy={busy}/> :

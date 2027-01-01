@@ -27,3 +27,16 @@ class Notification(Base):
     available: Mapped[int] = mapped_column(BigInteger, index=True)
     attempts: Mapped[int] = mapped_column(default=0)
     lease: Mapped[str | None] = mapped_column(String(32))
+
+
+class EmailDelivery(Base):
+    """Deduplication and retry state, without addresses, codes or email content."""
+    __tablename__ = "email_deliveries"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    topic: Mapped[str] = mapped_column(String(48))
+    state: Mapped[str] = mapped_column(String(16), index=True)
+    attempts: Mapped[int]
+    available: Mapped[int] = mapped_column(BigInteger)
+    lease: Mapped[str | None] = mapped_column(String(32))
+    updated: Mapped[int] = mapped_column(BigInteger, index=True)
+    error: Mapped[str] = mapped_column(String(64), default="", server_default="")

@@ -133,6 +133,10 @@ export function useAccount() {
     await api('/profile','PUT',values)
     show({...live.current,...values})
   }
-  return {profile:state.email ? state : null,cart:state.cart,setCart,favorites,enter,logout,save,
+  async function verifyEmail(code) {
+    await api('/email/confirm','POST',{code})
+    show({...live.current,email_verified:true})
+  }
+  return {verifyEmail,profile:state.email ? state : null,cart:state.cart,setCart,favorites,enter,logout,save,
     code,dismiss:()=>setCode(''),error,loading,sync}
 }

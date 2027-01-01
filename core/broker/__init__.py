@@ -27,8 +27,10 @@ class Publisher(Protocol):
 
 def enqueue(db: AsyncSession, topic: str, customer_id: int, order_id: int | None = None):
     now = int(time())
-    db.add(Notification(id=uuid4().hex, topic=topic, customer_id=customer_id,
-                        order_id=order_id, created=now, available=now))
+    row = Notification(id=uuid4().hex, topic=topic, customer_id=customer_id,
+                       order_id=order_id, created=now, available=now)
+    db.add(row)
+    return row.id
 
 
 async def dispatch_one(factory: async_sessionmaker[AsyncSession], publisher: Publisher) -> bool:

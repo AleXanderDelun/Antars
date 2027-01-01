@@ -1,6 +1,7 @@
 import asyncio
 from collections import deque
 from hashlib import sha256
+from hmac import compare_digest
 from secrets import token_urlsafe
 from time import time
 from typing import Annotated
@@ -9,11 +10,14 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.broker import enqueue
+from core.config import settings
+from core.notifications.mail import address
+from core.notifications.verification import VERIFY_INTERVAL, VERIFY_TTL, verification_code
 from core.crud import orders, commerce
 from core.database import get_session
 from core.models import Customer, CustomerOrder, CustomerSession, Order
@@ -79,7 +83,8 @@ def digest(value):
 
 
 def public(user):
-    return {k: getattr(user, k) for k in ("email", "name", "phone", "addresses", "cart", "favorites", "revision")}
+    return dict({k: getattr(user, k) for k in ("email", "name", "phone", "addresses", "cart", "favorites", "revision")},
+                email_verified=user.email_verified_at is not None, email_notifications_available=settings.email_enabled)
 
 
 def token_hash(auth):
@@ -154,6 +159,54 @@ async def logout(db: DB, auth: Auth = None):
 @router.get("")
 async def profile(db: DB, auth: Auth = None):
     return public(await identify(db, auth))
+
+
+class EmailCode(Payload):
+    code: SecretStr = Field(min_length=20, max_length=20)
+
+
+@router.post("/email/request", status_code=202, dependencies=[Depends(limit)])
+async def request_email(db: DB, auth: Auth = None):
+    user = await identify(db, auth)
+    now = int(time())
+    if not settings.email_enabled or now < settings.email_not_before:
+        raise HTTPException(503, "Подтверждение почты пока недоступно")
+    if user.email_verified_at is not None:
+        raise HTTPException(409, "Почта уже подтверждена")
+    if not address(user.email):
+        raise HTTPException(422, "Адрес почты некорректен")
+    event_id = enqueue(db, "email.verify", user.id)
+    result = await db.execute(update(Customer).where(
+        Customer.id == user.id, Customer.email_verified_at.is_(None), Customer.blocked.is_(False),
+        or_(Customer.email_verification_requested.is_(None),
+            Customer.email_verification_requested <= now - VERIFY_INTERVAL),
+    ).values(email_verification_id=event_id, email_verification_requested=now))
+    if result.rowcount != 1:
+        raise HTTPException(429, "Запросить новый код можно через 5 минут")
+    return {"queued": True, "expires_in": VERIFY_TTL, "retry_after": VERIFY_INTERVAL}
+
+
+@router.post("/email/confirm", dependencies=[Depends(limit)])
+async def confirm_email(data: EmailCode, db: DB, auth: Auth = None):
+    user = await identify(db, auth)
+    now = int(time())
+    if not settings.email_enabled:
+        raise HTTPException(503, "Подтверждение почты пока недоступно")
+    if user.email_verified_at is not None:
+        return {"email_verified": True}
+    event_id = user.email_verification_id
+    if (not event_id or not user.email_verification_requested
+            or now >= user.email_verification_requested + VERIFY_TTL
+            or not compare_digest(verification_code(user.id, user.email, event_id).encode(), data.code.get_secret_value().lower().encode())):
+        raise HTTPException(400, "Код неверный или истёк")
+    result = await db.execute(update(Customer).where(
+        Customer.id == user.id, Customer.email_verified_at.is_(None), Customer.blocked.is_(False),
+        Customer.email_verification_id == event_id,
+    ).values(email_verified_at=now, email_verification_id=None, email_verification_requested=None))
+    if result.rowcount != 1:
+        raise HTTPException(409, "Запрос изменился. Обновите личный кабинет")
+    enqueue(db, "customer.email_verified", user.id)
+    return {"email_verified": True}
 
 
 @router.put("/profile")

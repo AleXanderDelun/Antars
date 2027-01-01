@@ -56,7 +56,8 @@ export default function Account({account,onRepeat}) {
   const [busy,setBusy]=useState(false)
   const [message,setMessage]=useState('')
   const [addresses,setAddresses]=useState(profile?.addresses || [])
-  useEffect(()=>{setAddresses(profile?.addresses || [])},[profile?.email])
+  const [emailCode,setEmailCode]=useState('')
+  useEffect(()=>{setAddresses(profile?.addresses || []);setEmailCode('')},[profile?.email])
   async function run(action) {
     setBusy(true);setMessage('')
     try {await action()} catch(e){setMessage(e.status ? e.message : 'Не удалось связаться с магазином')}
@@ -94,6 +95,17 @@ export default function Account({account,onRepeat}) {
       run(async()=>{await save({...data,addresses:addresses.map(s=>s.trim())});setMessage('Данные сохранены')})
     }}>
       <h3>{profile.email}</h3>
+      {profile.email_verified ? <p>Почта подтверждена</p> : profile.email_notifications_available && <div>
+        <p>Подтвердите адрес, чтобы получать уведомления о заказах.</p>
+        <button type="button" className="text-action" disabled={busy} onClick={()=>run(async()=>{
+          await api('/email/request','POST');setMessage('Код поставлен в очередь отправки. Проверьте почту.')
+        })}>Получить код подтверждения</button>
+        <label>Код из письма<input value={emailCode} onChange={e=>setEmailCode(e.target.value.trim())}
+          autoComplete="one-time-code" maxLength={20}/></label>
+        <button type="button" className="text-action" disabled={busy||emailCode.length!==20} onClick={()=>run(async()=>{
+          await account.verifyEmail(emailCode);setEmailCode('');setMessage('Почта подтверждена')
+        })}>Подтвердить почту</button>
+      </div>}
       <p><a href="#business">Корпоративные закупки →</a></p>
       <label>Имя<input name="name" defaultValue={profile.name} maxLength={120} autoComplete="name"/></label>
       <label>Телефон<input type="tel" name="phone" defaultValue={profile.phone} maxLength={32} autoComplete="tel"/></label>

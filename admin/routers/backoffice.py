@@ -12,7 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from admin.dependencies import DB, audit_details, require_access
 from admin.routers.auth import hasher
 from admin.services import products
-from core.models import Administrator, AdminSession, AuditEvent, Customer, CustomerOrder, CustomerSession, Order, Organization, Product
+from core.config import settings
+from core.models import EmailDelivery, Notification, Administrator, AdminSession, AuditEvent, Customer, CustomerOrder, CustomerSession, Order, Organization, Product
 
 router = APIRouter()
 
@@ -197,3 +198,16 @@ async def adjust(number: int,data: Adjustment,db: DB):
     await products.persist(db,item)
     audit_details(db,{"product_id":number,"variant":data.variant,"before":old,"after":data.stock,"reason":data.reason})
     return warehouse_rows(item)
+
+
+@router.get("/notifications", dependencies=[Depends(require_access("notifications"))])
+async def notification_status(db: DB):
+    counts = dict((await db.execute(select(EmailDelivery.state, func.count()).group_by(EmailDelivery.state))).all())
+    pending, oldest = (await db.execute(select(func.count(Notification.id), func.min(Notification.created)))).one()
+    rows = await db.scalars(select(EmailDelivery).order_by(EmailDelivery.updated.desc(), EmailDelivery.id).limit(50))
+    return dict(
+        email_enabled=settings.email_enabled, redis_configured=bool(settings.redis_url),
+        rabbitmq_configured=bool(settings.amqp_url), outbox_pending=pending, outbox_oldest=oldest,
+        counts=counts, recent=[dict(id=r.id, topic=r.topic, state=r.state, attempts=r.attempts,
+                                    updated=r.updated, error=r.error) for r in rows],
+    )

@@ -9,7 +9,8 @@ down_revision = "008_banner"
 def upgrade():
     op.add_column("categories", sa.Column("visible", sa.Boolean, nullable=False, server_default=sa.true()))
     op.add_column("categories", sa.Column("photo", sa.String(32)))
-    table = sa.table("categories", *(sa.column(k) for k in ("key", "name", "parent", "position")))
+    table = sa.table("categories", sa.column("key", sa.String), sa.column("name", sa.String),
+                     sa.column("parent", sa.String), sa.column("position", sa.Integer))
     op.execute(table.insert().values(key="clothing", name="Спецодежда", position=1))
     op.execute(table.update().where(table.c.key.in_(["men", "women", "kids"])).values(parent="clothing"))
     for parent in ("women", "kids"):

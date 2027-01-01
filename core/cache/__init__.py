@@ -1,4 +1,4 @@
-"""Asynchronous byte cache. A Redis adapter can implement this same protocol."""
+"""Asynchronous public catalog cache."""
 from time import monotonic
 from typing import Protocol
 
@@ -21,11 +21,35 @@ class MemoryCache:
         return None
 
     async def set(self, key: str, data: bytes, ttl: int) -> None:
-        self.entry = (key, data, monotonic() + ttl)
+        if len(data) <= 8 * 1024 * 1024:
+            self.entry = (key, data, monotonic() + ttl)
 
 
 catalog_cache = MemoryCache()
 
 
+_redis_cache = None
+
+
+async def open_cache():
+    global _redis_cache
+    from core.config import settings
+
+    if settings.redis_url and _redis_cache is None:
+        from redis.asyncio import Redis
+        from core.cache.redis import RedisCache
+        client = Redis.from_url(settings.redis_url.get_secret_value(), decode_responses=False,
+                                socket_connect_timeout=0.3, socket_timeout=0.3,
+                                max_connections=16)
+        _redis_cache = RedisCache(client, catalog_cache)
+
+
+async def close_cache():
+    global _redis_cache
+    adapter, _redis_cache = _redis_cache, None
+    if adapter:
+        await adapter.close()
+
+
 def get_cache() -> Cache:
-    return catalog_cache
+    return _redis_cache if _redis_cache is not None else catalog_cache

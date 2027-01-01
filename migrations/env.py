@@ -3,6 +3,7 @@ import asyncio
 from alembic import context
 
 from core.database import db_assist
+from core.config import settings
 from core.models import Base
 
 
@@ -20,4 +21,10 @@ async def run():
         await db_assist.dispose()
 
 
-asyncio.run(run())
+if context.is_offline_mode():
+    context.configure(url=settings.database_url.get_secret_value(), target_metadata=Base.metadata,
+                      literal_binds=True, dialect_opts={"paramstyle": "named"})
+    with context.begin_transaction():
+        context.run_migrations()
+else:
+    asyncio.run(run())

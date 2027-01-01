@@ -795,3 +795,39 @@ def test_backoffice_customer_blocking(client,buyer):
     assert client.patch(path,json={"blocked":False}).status_code==200
     assert buyer.post("/api/account/login",json=data).status_code==200
     attempts.clear()
+
+
+def test_email_verification_and_admin_status(client,buyer,tmp_path,monkeypatch):
+    import sqlite3
+    from time import time
+    from pydantic import SecretStr
+    from core.config import settings
+    from core.notifications.verification import verification_code
+    from store.routers.account import attempts
+    attempts.clear()
+    login(client)
+    customer = buyer.post("/api/account/register",json={"email":"verify@example.org","password":PASSWORD}).json()
+    headers = {"Authorization":"Bearer "+customer["token"]}
+    assert not customer["profile"]["email_verified"]
+    assert buyer.post("/api/account/email/request",headers=headers).status_code==503
+    monkeypatch.setattr(settings,"email_enabled",True)
+    monkeypatch.setattr(settings,"email_not_before",int(time())-1)
+    monkeypatch.setattr(settings,"email_verification_secret",SecretStr("test-email-secret-"*3))
+    assert buyer.post("/api/account/email/request",headers=headers).status_code==202
+    assert buyer.post("/api/account/email/request",headers=headers).status_code==429
+    with sqlite3.connect(tmp_path/"test.db") as db:
+        id,eventid,addr=db.execute("select id,email_verification_id,email from customers").fetchone()
+        assert db.execute("select count(*) from notification_outbox where topic='email.verify'").fetchone()==(1,)
+    code=verification_code(id,addr,eventid)
+    assert buyer.post("/api/account/email/confirm",headers=headers,json={"code":"Я"*20}).status_code==400
+    assert buyer.post("/api/account/email/confirm",headers=headers,json={"code":"0"*20}).status_code==400
+    assert buyer.post("/api/account/email/confirm",headers=headers,json={"code":code}).status_code==200
+    assert buyer.get("/api/account",headers=headers).json()["email_verified"]
+    assert buyer.post("/api/account/email/request",headers=headers).status_code==409
+    summary=client.get("/api/notifications").json()
+    assert summary["outbox_pending"]==3 and summary["email_enabled"] and summary["recent"]==[]
+    assert "verify@example.org" not in str(summary) and code not in str(summary)
+    assert client.post("/api/staff",json={"username":"sales2","password":PASSWORD,"role":"sales"}).status_code==201
+    token=client.post("/api/login",json={"username":"sales2","password":PASSWORD}).json()["token"]
+    assert client.get("/api/notifications",headers={"Authorization":"Bearer "+token}).status_code==403
+    attempts.clear()

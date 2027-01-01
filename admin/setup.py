@@ -1,6 +1,7 @@
 from getpass import getpass
 
 from argon2 import PasswordHasher
+from sqlalchemy import text
 
 from core.database import db_assist
 from core.models import Administrator
@@ -17,6 +18,10 @@ async def setup():
             if password != getpass("Повторите пароль: "):
                 raise SystemExit("Пароли не совпадают.")
             db.add(Administrator(id=1, username="admin", role="owner", password_hash=PasswordHasher().hash(password)))
+            await db.flush()
+            if db.get_bind().dialect.name == "postgresql":
+                await db.execute(text("SELECT setval(pg_get_serial_sequence('administrators','id'), "
+                                      "(SELECT max(id) FROM administrators))"))
             await db.commit()
     finally:
         await db_assist.dispose()
