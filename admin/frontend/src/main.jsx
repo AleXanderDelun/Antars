@@ -1,4 +1,5 @@
 import Orders from './Orders'
+import { Dashboard, Warehouse, Customers, Staff, Audit, ExcelProducts } from './Backoffice'
 import Commerce from './Commerce'
 import Business from './Business'
 import { PriceFields, kopecks, discounted } from './PriceFields'
@@ -20,6 +21,7 @@ function Brand() {
 
 function App() {
   const [token, setToken] = useState(sessionStorage.getItem('token'))
+  const [identity, setIdentity] = useState(null)
   const [archive, setArchive] = useState(false)
   const [items, setItems] = useState(null)
   const [status,setStatus] = useState('')
@@ -35,6 +37,9 @@ function App() {
   function clearSession() {
     sessionStorage.removeItem('token')
     setToken(null)
+    setIdentity(null)
+    setSections([])
+    setStatus('')
     setManage(false)
     setGallery(null)
     setItems(null)
@@ -87,14 +92,27 @@ function App() {
     })
   }
 
-  useEffect(() => { if (token) load() }, [token, archive])
+  const sectionState = id => id === 'products' ? false : id === 'categories' ? true : id
+  function identify() {
+    return run(async () => {
+      const me = await request('me')
+      setManage(sectionState(me.sections[0]))
+      setIdentity(me)
+    })
+  }
+  useEffect(() => { if (token) identify() }, [token])
+  useEffect(() => {
+    if (!identity) return
+    if (manage === false && identity.sections.includes('products')) load()
+    else if (manage === true && identity.sections.includes('categories')) run(refresh)
+  }, [identity, manage, archive])
   useEffect(() => { if (edit) dialog.current.showModal() }, [edit])
 
   function login(event) {
     event.preventDefault()
     const password = event.target.elements.password.value
     run(async () => {
-      const result = await request('login', 'POST', { password })
+      const result = await request('login', 'POST', { password, username: event.target.elements.username.value.trim() })
       sessionStorage.setItem('token', result.token)
       setToken(result.token)
     })
@@ -125,6 +143,7 @@ function App() {
     <form onSubmit={login}>
       <Brand/>
       <h1>Вход в панель</h1>
+      <label>Логин<input name="username" required maxLength={40} autoComplete="username" defaultValue="admin"/></label>
       <label>Пароль администратора
         <input type="password" autoComplete="current-password" name="password" required maxLength={128} autoFocus/>
       </label>
@@ -133,6 +152,12 @@ function App() {
     </form>
   </main>
 
+  if (!identity) return <main className="wrap"><p>Загрузка профиля…</p>{warning}
+    {error && <button onClick={identify}>Повторить</button>}
+    <button className="link" onClick={()=>{clearSession();setError('')}}>Выйти</button></main>
+  const tabs = {dashboard:'Обзор',products:'Товары',categories:'Категории и профессии',warehouse:'Склад',
+    orders:'Заказы',commerce:'Доставка и промокоды',business:'Корпоративные клиенты',customers:'Покупатели',staff:'Сотрудники',audit:'Журнал'}
+  const roleNames = {owner:'Владелец',catalog:'Каталог и склад',sales:'Менеджер продаж',analyst:'Аналитик'}
   const shown = items?.filter(p => {
     const free = p.stock - p.reserved
     if (status === 'low' && !(free > 0 && free <= 5)) return false
@@ -144,34 +169,31 @@ function App() {
   })
   return <>
     <header><div className="wrap">
-      <Brand/><span>Управление магазином</span>
+      <Brand/><span>{identity.username} · {roleNames[identity.role]}</span>
       <button className="link" disabled={busy} onClick={() => run(async () => {
         try { await request('logout', 'POST') } finally { clearSession() }
       })}>Выйти</button>
     </div></header>
     <main className="wrap">
-      <section>
-        <div>
-          <button disabled={busy} className={manage || gallery ? 'link' : ''} onClick={() => {
-            setManage(false); setGallery(null); setError(''); load()
-          }}>Товары</button>
-          <button disabled={busy} className={manage === true ? '' : 'link'} onClick={() => {
-            setManage(true); setGallery(null); setError('')
-          }}>Категории и профессии</button>
-          <button disabled={busy} className={manage === 'orders' ? '' : 'link'}
-            onClick={() => { setManage('orders'); setGallery(null); setError('') }}>Заказы</button>
-          <button disabled={busy} className={manage === 'business' ? <Business request={request} run={run} busy={busy} currency={currency}/> :
-        manage === 'commerce' ? '' : 'link'}
-            onClick={()=>{setManage('commerce');setGallery(null);setError('')}}>Доставка и промокоды</button>
-          <button disabled={busy} className={manage === 'business' ? '' : 'link'}
-            onClick={()=>{setManage('business');setGallery(null);setError('')}}>Корпоративные клиенты</button>
-        </div>
-      </section>
+      <nav className="admin-nav" aria-label="Разделы панели">
+        {identity.sections.map(id=><button key={id} disabled={busy}
+          aria-current={manage === sectionState(id) && !gallery ? 'page' : undefined}
+          className={manage === sectionState(id) && !gallery ? '' : 'link'}
+          onClick={()=>{
+            if (id==='products' && manage===false && gallery) load()
+            setManage(sectionState(id)); setGallery(null); setError('')
+          }}>{tabs[id]}</button>)}
+      </nav>
       {!edit && warning}
-      {manage === 'business' ? <Business request={request} run={run} busy={busy} currency={currency}/> :
+      {manage === 'dashboard' ? <Dashboard request={request} run={run} busy={busy} currency={currency}/> :
+        manage === 'warehouse' ? <Warehouse request={request} run={run} busy={busy}/> :
+        manage === 'customers' ? <Customers request={request} run={run} busy={busy}/> :
+        manage === 'staff' ? <Staff request={request} run={run} busy={busy}/> :
+        manage === 'audit' ? <Audit request={request} run={run} busy={busy}/> :
+        manage === 'business' ? <Business request={request} run={run} busy={busy} currency={currency}/> :
         manage === 'commerce' ? <Commerce request={request} run={run} busy={busy}/> :
         manage === 'orders' ? <Orders request={request} run={run} busy={busy} currency={currency}/> :
-        manage ? <Sections rows={sections} refresh={refresh} request={request} run={run} busy={busy}/> :
+        manage === true ? <Sections rows={sections} refresh={refresh} request={request} run={run} busy={busy}/> :
         gallery ? <Gallery item={items.find(p => p.id === gallery)} run={run} request={request} busy={busy}
           update={item => setItems(prev => prev.map(p => p.id === item.id ? item : p))}/> :
       <><section>
@@ -191,6 +213,7 @@ function App() {
             <option value="empty">Нет свободного остатка</option><option value="reserved">Есть резерв</option>
             <option value="photos">Без фотографий</option><option value="draft">Скрытые</option>
           </select>
+          {!archive && <ExcelProducts request={request} run={run} busy={busy} search={search} reload={load}/>}
           {shown.length === 0 ? <div className="empty">
             <h2>{items.length ? 'Ничего не найдено' : archive ? 'Архив пуст' : 'В каталоге пока нет товаров'}</h2>
             {items.length ? 'Попробуйте другой запрос.' : archive ? 'Здесь появятся снятые с продажи товары.' : 'Добавьте первый товар, чтобы указать цену и остаток.'}

@@ -90,7 +90,7 @@ def token_hash(auth):
 
 async def identify(db, auth):
     user = await db.scalar(select(Customer).join(CustomerSession).where(
-        CustomerSession.digest == token_hash(auth), CustomerSession.expires > int(time())))
+        CustomerSession.digest == token_hash(auth), CustomerSession.expires > int(time()), Customer.blocked.is_(False)))
     if not user:
         raise HTTPException(401, "Сеанс завершён. Войдите снова.")
     return user
@@ -121,7 +121,7 @@ async def register(data: Credentials, db: DB):
 async def login(data: Credentials, db: DB):
     user = await db.scalar(select(Customer).where(Customer.email == data.email))
     password = data.password.get_secret_value()
-    if user:
+    if user and not user.blocked:
         try:
             await asyncio.to_thread(hasher.verify, user.password_hash, password)
             return await issue(db, user)
@@ -136,7 +136,7 @@ async def login(data: Credentials, db: DB):
 async def recover(data: Recovery, db: DB):
     code = token_urlsafe(24)
     uid = await db.scalar(update(Customer).where(Customer.email == data.email,
-        Customer.recovery == digest(data.code.get_secret_value())).values(
+        Customer.recovery == digest(data.code.get_secret_value()), Customer.blocked.is_(False)).values(
         recovery=digest(code), password_hash=await asyncio.to_thread(
             hasher.hash, data.password.get_secret_value())).returning(Customer.id))
     if not uid:

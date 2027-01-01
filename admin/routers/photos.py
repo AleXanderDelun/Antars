@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from admin.dependencies import DB, require_token
+from admin.dependencies import DB, require_access
 from admin.schemas import ProductView
 from admin.services import products
 from admin.services.photos import process
 from core.media import SIZES, photo_path
 
-router = APIRouter(prefix="/products/{item_id}/photos", dependencies=[Depends(require_token)])
+router = APIRouter(prefix="/products/{item_id}/photos", dependencies=[Depends(require_access("products"))])
 
 
 @router.get("/{key}")

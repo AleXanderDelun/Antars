@@ -97,3 +97,33 @@ article > select { max-width:100%; margin-bottom:18px }
 .business-price { display:flex;flex-wrap:wrap;gap:12px;align-items:center;border-bottom:1px solid #ddd }
 .business-price p { flex:1 1 200px;overflow-wrap:anywhere }
 .business-price label { flex:0 1 190px }
+.admin-nav { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:24px 0; padding:8px; background:white; border:1px solid #e1e4dc; border-radius:12px }
+.admin-nav button { padding:10px 12px }
+main.wrap { padding-bottom:40px }
+.back-tools { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:12px 0 20px; padding:0; border:0; width:100% }
+.back-tools input,.back-tools select { margin:0; max-width:100% }
+.back-tools label { margin:0; min-width:100px }
+.back-tools label input,.back-tools label select { margin-top:5px }
+.back-tools > input { flex:1 1 200px }
+.excel-upload { padding:12px 16px; border:1px solid #d6d9d4; border-radius:8px; position:relative; overflow:hidden; cursor:pointer; font-weight:bold }
+.excel-upload input { position:absolute; inset:0; margin:0; opacity:0; cursor:pointer }
+.excel-upload:focus-within { outline:2px solid #eb7020 }
+.metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:18px 0 28px }
+.metrics > div { background:#f6f7f5; padding:18px; border:1px solid #e1e4dc; border-radius:10px; display:flex; flex-direction:column; gap:10px }
+.metrics span,.chart-caption,.chart-axis { color:#596059; font-size:14px }
+.metrics strong { font-size:clamp(23px,3vw,31px); overflow-wrap:anywhere; letter-spacing:-.03em }
+.dashboard section { margin:0 }
+.dashboard section .back-tools { width:auto }
+.bar-chart { display:flex; align-items:end; gap:2px; height:194px; padding:0 6px; border-bottom:1px solid #aeb5ab; background:repeating-linear-gradient(to top,#e8ebe6 0 1px,transparent 1px 48px) }
+.chart-col { height:100%; flex:1; min-width:0; display:flex; align-items:end; justify-content:center }
+.chart-col i { background:#d56d27; width:100%; max-width:22px; border-radius:3px 3px 0 0 }
+.chart-col:hover i { background:#81500f }
+.chart-axis { display:flex; justify-content:space-between; margin:9px 0 24px }
+.dashboard-bottom { display:grid; grid-template-columns:repeat(auto-fit,minmax(245px,1fr)); gap:25px }
+.metric-row { display:flex; align-items:start; justify-content:space-between; gap:16px; border-bottom:1px solid #eee; padding:0 0 10px }
+.metric-row b { flex-shrink:0 }
+article h3 { margin:0 0 8px }
+article .commerce-form { width:min(100%,660px) }
+.commerce-form > button { margin-top:16px }
+article td small { font-size:.8em }
+@media(max-width:600px){ .dashboard section { align-items:start; flex-wrap:wrap } .dashboard .back-tools { margin-top:0 } .admin-nav { margin:14px 0 } .metrics { grid-template-columns:1fr 1fr } .metrics > div { padding:10px } .metrics strong { font-size:21px } .warehouse .back-tools label { flex:1 1 140px } }

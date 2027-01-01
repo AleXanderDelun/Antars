@@ -6,14 +6,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from admin.dependencies import DB, require_token
+from admin.dependencies import DB, audit_details, require_access
 from admin.services.photos import cover
 from core.crud.catalog import categories
 from core.media import category_path
 from core.models import Category
 from core.models.category import product_categories
 
-router = APIRouter(prefix="/categories", dependencies=[Depends(require_token)])
+router = APIRouter(prefix="/categories", dependencies=[Depends(require_access("categories"))])
 
 
 class Section(BaseModel):
@@ -54,7 +54,9 @@ async def write(db, data, item=None):
 async def create(data: Section, db: DB):
     if data.parent == "":
         raise HTTPException(422, "Не выбран раздел")
-    return await write(db, data)
+    item = await write(db, data)
+    audit_details(db, {"category_key": item.key})
+    return item
 
 
 @router.put("/{key}")

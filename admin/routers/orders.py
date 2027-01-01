@@ -4,12 +4,12 @@ from fastapi import APIRouter, Depends, Query, Response, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from admin.dependencies import DB, require_token
+from admin.dependencies import DB, audit_details, require_access
 from core.crud import orders, commerce
 from core.broker import enqueue
 from core.models import Order
 
-router = APIRouter(prefix="/orders", dependencies=[Depends(require_token)])
+router = APIRouter(prefix="/orders", dependencies=[Depends(require_access("orders"))])
 
 
 class Change(BaseModel):
@@ -45,7 +45,9 @@ async def listing(db: DB, response: Response, status: str = "", before: int | No
 @router.patch("/{number}")
 async def change(number: int, data: Change, db: DB, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    return view(await orders.transition(db, number, data.status, data.version))
+    order = await orders.transition(db, number, data.status, data.version)
+    audit_details(db, {"order_id": number, "status": order.status})
+    return view(order)
 
 class Tracking(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", str_strip_whitespace=True)
@@ -75,4 +77,5 @@ async def tracking(number: int, data: Tracking, db: DB):
     customer_id = await commerce.owner(db, number)
     if customer_id and previous != order.shipment_status:
         enqueue(db, "shipment." + order.shipment_status, customer_id, number)
+    audit_details(db, {"order_id": number, "shipment_status": order.shipment_status})
     return view(order)

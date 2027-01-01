@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { downloadExcel } from './Backoffice'
 
 const names = { new:'Новый', confirmed:'Подтверждён', ready:'Готов к выдаче или отправке', completed:'Завершён', cancelled:'Отменён' }
 const buttons = { confirmed:'Подтвердить', ready:'Заказ собран', completed:'Завершить и списать', cancelled:'Отменить заказ' }
@@ -6,6 +7,7 @@ const buttons = { confirmed:'Подтвердить', ready:'Заказ собр
 export default function Orders({ request, run, busy, currency }) {
   const [rows, setRows] = useState([])
   const [status, setStatus] = useState('')
+  const [days,setDays] = useState(30)
   const [more, setMore] = useState(false)
   const money = n => currency.format(n/100)
 
@@ -33,6 +35,9 @@ export default function Orders({ request, run, busy, currency }) {
       </select>
       <button disabled={busy} onClick={() => run(() => load())}>Обновить</button>
     </section>
+    <div className="back-tools"><label>Период экспорта<select value={days} onChange={e=>setDays(Number(e.target.value))}>
+      {[7,30,90].map(n=><option key={n} value={n}>{n} дней</option>)}</select></label>
+      <button className="link" disabled={busy} onClick={()=>run(()=>downloadExcel('orders?days='+days,'antars-orders'))}>Скачать заказы Excel</button></div>
     {!rows.length && !busy && <p>Заказов нет</p>}
     {rows.map(o => <details key={o.id}>
       <summary>№{o.id} · {new Date(o.created*1000).toLocaleString('ru-RU')} · {o.customer} · {money(o.total)} · {names[o.status]}</summary>

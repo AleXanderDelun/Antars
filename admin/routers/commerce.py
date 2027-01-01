@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from admin.dependencies import DB, require_token
+from admin.dependencies import DB, require_access
 from core.crud.commerce import delivery_settings
 from core.models import PromoCode
 
-router = APIRouter(prefix="/commerce", dependencies=[Depends(require_token)])
+router = APIRouter(prefix="/commerce", dependencies=[Depends(require_access("commerce"))])
 Code = Annotated[str, Path(pattern=r"^[A-Z0-9_-]{1,32}$")]
 Amount = Annotated[int, Field(ge=0, le=999999999999)]
 

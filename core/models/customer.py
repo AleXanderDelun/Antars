@@ -1,4 +1,4 @@
-from sqlalchemy import BigInteger, ForeignKey, JSON, String
+from sqlalchemy import BigInteger, ForeignKey, JSON, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, IdMixin
@@ -15,6 +15,7 @@ class Customer(IdMixin, Base):
     cart: Mapped[dict] = mapped_column(JSON, default=dict)
     favorites: Mapped[list] = mapped_column(JSON, default=list)
     revision: Mapped[int] = mapped_column(default=1)
+    blocked: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class CustomerSession(Base):

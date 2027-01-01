@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, Query
 
-from admin.dependencies import DB, require_token
+from admin.dependencies import DB, audit_details, require_access
 from admin.schemas import ProductInput, ProductUpdate, ProductView
 from admin.services import products
 from core.crud.products import page
 
-router = APIRouter(prefix="/products", dependencies=[Depends(require_token)])
+router = APIRouter(prefix="/products", dependencies=[Depends(require_access("products"))])
 
 
 @router.get("")
@@ -21,19 +21,27 @@ async def read(item_id: int, db: DB) -> ProductView:
 
 @router.post("", status_code=201)
 async def create(data: ProductInput, db: DB) -> ProductView:
-    return await products.create(db, data)
+    item = await products.create(db, data)
+    audit_details(db, {"product_id": item.id, "version": item.version})
+    return item
 
 
 @router.put("/{item_id}")
 async def edit(item_id: int, data: ProductUpdate, db: DB) -> ProductView:
-    return await products.update(db, item_id, data)
+    item = await products.update(db, item_id, data)
+    audit_details(db, {"product_id": item.id, "version": item.version})
+    return item
 
 
 @router.delete("/{item_id}")
 async def archive(item_id: int, db: DB, version: int = Query(ge=1)) -> ProductView:
-    return await products.set_archived(db, item_id, version, True)
+    item = await products.set_archived(db, item_id, version, True)
+    audit_details(db, {"product_id": item.id, "archived": True})
+    return item
 
 
 @router.post("/{item_id}/restore")
 async def restore(item_id: int, db: DB, version: int = Query(ge=1)) -> ProductView:
-    return await products.set_archived(db, item_id, version, False)
+    item = await products.set_archived(db, item_id, version, False)
+    audit_details(db, {"product_id": item.id, "archived": False})
+    return item

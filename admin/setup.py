@@ -16,7 +16,7 @@ async def setup():
                 raise SystemExit("Пароль должен содержать от 12 до 128 символов.")
             if password != getpass("Повторите пароль: "):
                 raise SystemExit("Пароли не совпадают.")
-            db.add(Administrator(id=1, password_hash=PasswordHasher().hash(password)))
+            db.add(Administrator(id=1, username="admin", role="owner", password_hash=PasswordHasher().hash(password)))
             await db.commit()
     finally:
         await db_assist.dispose()

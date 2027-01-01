@@ -3,13 +3,13 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 
-from admin.dependencies import DB, require_token
+from admin.dependencies import DB, require_access
 from core.crud import business, orders
 from core.documents import document
 from core.models import BusinessRequest, Organization, Seller
 from core.schemas.business import OfferData, SellerData, Verify, Version
 
-router = APIRouter(prefix="/business", dependencies=[Depends(require_token)])
+router = APIRouter(prefix="/business", dependencies=[Depends(require_access("business"))])
 
 
 @router.get("")

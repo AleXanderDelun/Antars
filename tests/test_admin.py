@@ -22,7 +22,7 @@ def client(tmp_path):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         async with session() as db:
-            db.add(Administrator(id=1, password_hash=auth.hasher.hash(PASSWORD)))
+            db.add(Administrator(id=1, username="admin", role="owner", password_hash=auth.hasher.hash(PASSWORD)))
             await db.commit()
         await engine.dispose()
 
@@ -674,4 +674,124 @@ def test_business_flow(client, buyer):
     latest = buyer.get(root,headers=auth).json()["requests"][0]
     assert latest["status"] == "offered" and latest["order_id"] is None
     assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 300
+    attempts.clear()
+
+
+def test_backoffice_roles_and_audit(client):
+    login(client)
+    owner = client.get("/api/me").json()
+    assert owner["username"] == "admin" and owner["role"] == "owner"
+    role_tokens = {}
+    created = {}
+    for role in ("catalog", "sales", "analyst"):
+        data = {"username": role, "password": PASSWORD, "role": role}
+        response = client.post("/api/staff", json=data)
+        assert response.status_code == 201, response.text
+        created[role] = response.json()["id"]
+        assert client.post("/api/staff", json=data).status_code == 409
+        role_tokens[role] = {"Authorization": "Bearer " + client.post(
+            "/api/login", json={"username": role, "password": PASSWORD}).json()["token"]}
+    assert client.post("/api/staff", json={"username":"evil","password":PASSWORD,"role":"owner"}).status_code == 422
+    for role, allowed in {"catalog":["products","categories","warehouse"],"sales":["orders","customers"],"analyst":["dashboard"]}.items():
+        headers = role_tokens[role]
+        assert client.get("/api/me", headers=headers).json()["role"] == role
+        for path in ["products","categories","warehouse","orders","customers","dashboard","staff","audit"]:
+            assert client.get("/api/"+path, headers=headers).status_code == (200 if path in allowed else 403), (role,path)
+    assert client.post("/api/products",json=ITEM,headers=role_tokens["analyst"]).status_code == 403
+    assert client.post("/api/products",json=ITEM,headers=role_tokens["catalog"]).status_code == 201
+    assert client.get("/api/excel/orders",headers=role_tokens["catalog"]).status_code == 403
+    assert client.get("/api/excel/orders",headers=role_tokens["sales"]).status_code == 200
+    assert client.patch("/api/staff/1",json={"role":"catalog","enabled":False}).status_code == 409
+    assert client.patch(f"/api/staff/{created['catalog']}",json={"role":"sales","enabled":False}).status_code == 200
+    assert client.get("/api/me",headers=role_tokens["catalog"]).status_code == 401
+    assert client.post("/api/login",json={"username":"catalog","password":PASSWORD}).status_code == 401
+    audit = client.get("/api/audit").json()
+    assert any(r["username"]=="catalog" and r["action"]=="POST" and r["path"]=="/api/products" for r in audit)
+    assert not any(r["username"]=="analyst" and r["path"]=="/api/products" for r in audit)
+    assert any(r["action"]=="EXPORT" for r in audit)
+    assert PASSWORD not in str(audit)
+
+
+def test_backoffice_inventory_dashboard_excel(client,buyer):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    def export():
+        response=client.get("/api/excel/products")
+        assert response.status_code == 200
+        return load_workbook(BytesIO(response.content))
+
+    def upload(wb):
+        output=BytesIO()
+        wb.save(output)
+        return client.post("/api/excel/products",content=output.getvalue())
+
+    login(client)
+    item=client.post("/api/products",json={**ITEM,"published":True,"description":"Описание",
+        "variants":[{"size":"44","stock":3},{"size":"46","stock":2}]}).json()
+    public=buyer.get("/api/catalog").json()["products"][0]
+    response=buyer.post("/api/orders",json=checkout_body(public,2))
+    assert response.status_code == 201
+    warehouse=client.get("/api/warehouse").json()["rows"]
+    row=next(r for r in warehouse if r["size"]=="44")
+    assert (row["stock"],row["reserved"],row["free"]) == (3,2,1)
+    path=f"/api/warehouse/{item['id']}"
+    data={"version":row["version"],"variant":row["variant"],"stock":1,"reason":"Инвентаризация"}
+    assert client.patch(path,json=data).status_code == 409
+    assert client.patch(path,json={**data,"stock":4}).status_code == 200
+    assert client.patch(path,json={**data,"stock":5}).status_code == 409
+    wb=export()
+    assert wb["Товары"]["D2"].value == ITEM["price_kopecks"]
+    wb["Товары"]["C2"]="=Это текст"
+    wb["Товары"]["C2"].data_type="s"
+    wb["Варианты"]["F2"]=5
+    response=upload(wb)
+    assert response.status_code == 200,response.text
+    assert response.json()=={"created":0,"updated":1}
+    assert upload(wb).status_code == 409
+    assert client.get("/api/products").json()[0]["description"]=="Описание"
+    fresh=export()
+    assert fresh["Товары"]["C2"].data_type=="s"
+    assert fresh["Товары"]["C2"].value=="=Это текст"
+    fresh["Товары"]["C2"]="Другая куртка"
+    fresh["Товары"].append(["bad",None,"Bad",-1,0,1,1])
+    assert upload(fresh).status_code == 422
+    assert client.get("/api/products").json()[0]["name"]=="=Это текст"
+    fresh["Товары"].delete_rows(3)
+    fresh["Товары"]["D2"]="=1+1"
+    assert upload(fresh).status_code==422
+    new=export()
+    new["Товары"].append(["SIMPLE",None,"Новый",10000,0,4,0])
+    assert upload(new).json()=={"created":1,"updated":1}
+    order=client.get("/api/orders").json()[0]
+    for version,status in enumerate(["confirmed","ready","completed"],1):
+        assert client.patch(f"/api/orders/{order['id']}",json={"version":version,"status":status}).status_code == 200
+    dash=client.get("/api/dashboard?days=7").json()
+    assert dash["revenue"]==dash["average"]==ITEM["price_kopecks"]*2
+    assert dash["counts"]["completed"]==1 and dash["top"][0]["quantity"]==2
+    order_wb=load_workbook(BytesIO(client.get("/api/excel/orders").content))
+    assert order_wb["Заказы"]["J2"].value==dash["revenue"]
+    assert order_wb["Позиции"]["G2"].value==2
+    audit=client.get("/api/audit").json()
+    adjustments=[r for r in audit if r["path"]==path]
+    assert len(adjustments)==1 and adjustments[0]["details"]["reason"]=="Инвентаризация"
+
+
+def test_backoffice_customer_blocking(client,buyer):
+    from store.routers.account import attempts
+    attempts.clear()
+    login(client)
+    data={"email":"blocking@example.org","password":PASSWORD}
+    user=buyer.post("/api/account/register",json=data).json()
+    headers={"Authorization":"Bearer "+user["token"]}
+    customers=client.get("/api/customers?search=blocking").json()
+    assert len(customers)==1 and not customers[0]["blocked"]
+    assert "password_hash" not in customers[0] and "recovery" not in customers[0]
+    path="/api/customers/"+str(customers[0]["id"])
+    assert client.patch(path,json={"blocked":True}).status_code==200
+    assert buyer.get("/api/account",headers=headers).status_code==401
+    assert buyer.post("/api/account/login",json=data).status_code==401
+    assert buyer.post("/api/account/recover",json={**data,"code":user["code"]}).status_code==400
+    assert client.patch(path,json={"blocked":False}).status_code==200
+    assert buyer.post("/api/account/login",json=data).status_code==200
     attempts.clear()
