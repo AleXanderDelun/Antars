@@ -432,3 +432,112 @@ def test_customer_account(client, buyer):
     assert buyer.post(url + "/logout", headers=fresh).is_success
     assert buyer.get(url, headers=fresh).status_code == 401
     attempts.clear()
+
+
+def test_catalog_cache(client, buyer, monkeypatch):
+    from core.crud import catalog
+    from core.cache import catalog_cache
+    from core.config import settings
+
+    login(client)
+    calls = []
+    original = catalog.visible
+
+    async def counted(db):
+        calls.append(1)
+        return await original(db)
+
+    monkeypatch.setattr(catalog, "visible", counted)
+    monkeypatch.setattr(settings, "catalog_cache_seconds", 60)
+    url = "/api/catalog"
+    assert buyer.get(url).json() == buyer.get(url).json()
+    assert len(calls) == 1
+    assert client.post("/api/products", json={**ITEM, "published": True}).is_success
+    product = buyer.get(url).json()["products"][0]
+    assert len(calls) == 2
+    assert buyer.post("/api/orders", json=checkout_body(product)).is_success
+    assert buyer.get(url).json()["products"][0]["stock"] == ITEM["stock"] - 1
+    assert len(calls) == 3
+
+    async def unavailable(*args):
+        raise ConnectionError
+
+    monkeypatch.setattr(catalog_cache, "get", unavailable)
+    monkeypatch.setattr(catalog_cache, "set", unavailable)
+    assert buyer.get(url).is_success
+    assert len(calls) == 4
+    monkeypatch.setattr(settings, "catalog_cache_seconds", 0)
+    assert buyer.get(url).is_success
+    assert len(calls) == 5
+
+
+def test_outbox_transactions_and_retry(tmp_path, monkeypatch):
+    from sqlalchemy import select
+    from core import broker
+    from core.models import Notification
+
+    sent = []
+
+    class Adapter:
+        async def publish(self, message):
+            sent.append(message)
+            if len(sent) == 1:
+                raise ConnectionError
+
+    async def run():
+        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'events.db'}")
+        factory = async_sessionmaker(engine)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        adapter = Adapter()
+        async with factory() as db:
+            broker.enqueue(db, "order.new", 1, 9)
+            await db.flush()
+            await db.rollback()
+        assert not await broker.dispatch_one(factory, adapter)
+        monkeypatch.setattr(broker, "time", lambda: 100)
+        async with factory.begin() as db:
+            broker.enqueue(db, "order.new", 1, 10)
+        with pytest.raises(ConnectionError):
+            await broker.dispatch_one(factory, adapter)
+        assert not await broker.dispatch_one(factory, adapter)
+        monkeypatch.setattr(broker, "time", lambda: 106)
+        assert await broker.dispatch_one(factory, adapter)
+        assert sent[0] == sent[1] and sent[0].order_id == 10
+        async with factory() as db:
+            assert await db.scalar(select(Notification)) is None
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_order_events(client, buyer):
+    from sqlalchemy import select
+    from core.models import Notification
+    from store.routers.account import attempts
+
+    attempts.clear()
+    login(client)
+    client.post("/api/products", json={**ITEM, "published": True})
+    product = buyer.get("/api/catalog").json()["products"][0]
+    user = buyer.post("/api/account/register", json={
+        "email": "buyer@example.org", "password": "test-outbox-password"}).json()
+    headers = {"Authorization": "Bearer " + user["token"]}
+    order = checkout_body(product)
+    for _ in range(2):
+        result = buyer.post("/api/orders", headers=headers, json=order)
+        assert result.status_code == 201
+    number = result.json()["number"]
+    assert client.patch(f"/api/orders/{number}", json={"version": 1, "status": "cancelled"}).is_success
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == ITEM["stock"]
+    assert buyer.post("/api/orders", json=checkout_body(product, 50), headers=headers).status_code == 409
+    assert buyer.post("/api/orders", json=checkout_body(product)).is_success
+
+    async def events():
+        async for db in app.dependency_overrides[get_session]():
+            rows = await db.scalars(select(Notification))
+            return sorted((r.topic, r.order_id) for r in rows)
+
+    assert asyncio.run(events()) == [
+        ("customer.registered", None), ("order.cancelled", number), ("order.new", number)]
+    attempts.clear()

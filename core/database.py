@@ -1,11 +1,15 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi import FastAPI
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import Session
 
 from core.config import settings
+from core.models import CatalogRevision, Category, Product
+from core.models.product import Variant
 
 
 class DatabaseDriver:
@@ -44,3 +48,14 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await db_assist.dispose()
+
+
+@event.listens_for(Session, "after_flush")
+def invalidate_catalog(session, flush_context):
+    """Change the shared cache key in the same transaction as the catalog write."""
+    for collection in (session.new, session.dirty, session.deleted):
+        if any(isinstance(row, (Product, Variant, Category)) for row in collection):
+            session.connection().execute(
+                update(CatalogRevision).where(CatalogRevision.id == 1).values(value=uuid4().hex)
+            )
+            break

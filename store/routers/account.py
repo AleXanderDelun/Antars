@@ -13,6 +13,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.broker import enqueue
 from core.database import get_session
 from core.models import Customer, CustomerOrder, CustomerSession, Order
 
@@ -111,6 +112,7 @@ async def register(data: Credentials, db: DB):
         await db.flush()
     except IntegrityError:
         raise HTTPException(409, "Этот адрес уже используется") from None
+    enqueue(db, "customer.registered", user.id)
     return dict(await issue(db, user), code=code)
 
 
@@ -139,6 +141,7 @@ async def recover(data: Recovery, db: DB):
     if not uid:
         raise HTTPException(400, "Проверьте адрес и резервный код")
     await db.execute(delete(CustomerSession).where(CustomerSession.customer_id == uid))
+    enqueue(db, "customer.password_changed", uid)
     return dict(await issue(db, await db.get(Customer, uid)), code=code)
 
 

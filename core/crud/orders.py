@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
 
+from core.broker import enqueue
 from core.models import Order, Product, CustomerOrder
 
 NEXT = {
@@ -86,6 +87,8 @@ async def place(db, data, customer_id=None):
                              color=getattr(option, "color", "")))
         order.total += item.selling_price * line.quantity
     order.lines = snapshot
+    if customer_id:
+        enqueue(db, "order.new", customer_id, order.id)
     await flush(db)
     return receipt(order, data)
 
@@ -110,4 +113,7 @@ async def transition(db, number, status, version):
                 if status == "completed":
                     row.stock -= qty
         await flush(db)
+    customer_id = await db.scalar(select(CustomerOrder.customer_id).where(CustomerOrder.order_id == number))
+    if customer_id:
+        enqueue(db, f"order.{status}", customer_id, number)
     return order

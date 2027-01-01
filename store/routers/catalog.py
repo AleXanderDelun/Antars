@@ -1,10 +1,15 @@
+import logging
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.cache import Cache, get_cache
+from core.models import CatalogRevision
 from core.crud import catalog, products
 from core.database import get_session
 from core.config import settings
@@ -15,8 +20,18 @@ DB = Annotated[AsyncSession, Depends(get_session)]
 
 
 @router.get("")
-async def listing(db: DB):
-    return {
+async def listing(db: DB, cache: Annotated[Cache, Depends(get_cache)]):
+    ttl = settings.catalog_cache_seconds
+    revision = await db.scalar(select(CatalogRevision.value).where(CatalogRevision.id == 1)) if ttl else None
+    key = f"antars:catalog:v1:{revision}:{int(settings.show_demo_products)}"
+    if revision:
+        try:
+            cached = await cache.get(key)
+            if cached is not None:
+                return Response(cached, media_type="application/json")
+        except Exception:
+            logging.exception("Catalog cache read failed")
+    data = {
         "show_demo_products": settings.show_demo_products,
         "categories": await catalog.storefront_categories(db),
         "products": [
@@ -29,6 +44,13 @@ async def listing(db: DB):
             for p in await catalog.visible(db)
         ],
     }
+    response = JSONResponse(jsonable_encoder(data))
+    if revision:
+        try:
+            await cache.set(key, response.body, ttl)
+        except Exception:
+            logging.exception("Catalog cache write failed")
+    return response
 
 
 @router.get("/{item_id}/{key}/{size}")
