@@ -114,6 +114,63 @@ def scram_verifier(password: SecretStr) -> str:
     return f"SCRAM-SHA-256${iterations}:{b64(salt)}${b64(stored)}:{b64(server)}"
 
 
+class StoreLoginError(SetupError):
+    """No passwords or SQLAlchemy exception payloads appear in diagnostics."""
+
+    def __init__(self, state: str | None, category: str):
+        self.state = state
+        self.category = category
+        label = f"{state or category}"
+        if state == "28P01":
+            reason = "PostgreSQL отклонил пароль роли магазина."
+        elif state == "28000":
+            reason = "PostgreSQL отклонил аутентификацию роли магазина (проверьте правила pg_hba.conf)."
+        elif state == "42501":
+            reason = "У роли магазина недостаточно прав на подключение или проверку базы."
+        elif state == "3D000":
+            reason = "Целевая база данных не найдена."
+        elif category in {"TimeoutError", "ConnectionRefusedError", "OSError"}:
+            reason = "Не удалось установить сетевое соединение с PostgreSQL."
+        else:
+            reason = "Ошибка при подключении или проверке роли магазина."
+        super().__init__(f"{reason} ({label}).")
+
+
+def connection_error(exc: Exception) -> StoreLoginError:
+    # SQLAlchemy may wrap asyncpg errors. Read only the SQLSTATE, never str(exc),
+    # which can include a connection string or SQL/application data.
+    pending = [exc]
+    seen = set()
+    while pending:
+        error = pending.pop()
+        if error is None or id(error) in seen:
+            continue
+        seen.add(id(error))
+        state = getattr(error, "sqlstate", None) or getattr(error, "pgcode", None)
+        if isinstance(state, str) and len(state) == 5 and state.isalnum():
+            return StoreLoginError(state, type(error).__name__)
+        pending.extend((getattr(error, "orig", None), getattr(error, "__cause__", None),
+                        getattr(error, "__context__", None)))
+    return StoreLoginError(None, type(exc).__name__)
+
+
+async def verify_empty_database(conn):
+    """Refuse even non-table user objects before provisioning or password repair."""
+    if await conn.scalar(text(
+        "SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_class c "
+        "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
+        "WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema') "
+        "OR EXISTS(SELECT 1 FROM pg_catalog.pg_namespace "
+        "WHERE nspname NOT IN ('public','information_schema') AND nspname NOT LIKE 'pg_%') "
+        "OR EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n "
+        "ON p.pronamespace=n.oid WHERE n.nspname='public') "
+        "OR EXISTS(SELECT 1 FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n "
+        "ON t.typnamespace=n.oid WHERE n.nspname='public') "
+        "OR EXISTS(SELECT 1 FROM pg_catalog.pg_extension WHERE extname <> 'plpgsql')"
+    )):
+        raise SetupError("База уже содержит объекты; ничего не удалено. Для переноса нужна пустая база.")
+
+
 async def verify_login(url: URL, check_empty: bool = False):
     """Connect as the store role, never as the cluster administrator."""
     try:
@@ -125,74 +182,126 @@ async def verify_login(url: URL, check_empty: bool = False):
                 if check_empty:
                     if row[2] != "public":
                         raise SetupError("Ожидается стандартная схема public.")
-                    if await conn.scalar(text(
-                        "SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_class c "
-                        "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
-                        "WHERE n.nspname NOT LIKE 'pg_%' AND n.nspname <> 'information_schema' "
-                        "AND c.relkind IN ('r','p','v','m','S','f'))"
-                    )):
-                        raise SetupError("База уже содержит объекты; ничего не удалено. Для переноса нужна пустая база.")
+                    await verify_empty_database(conn)
     except SetupError:
         raise
-    except Exception:
-        raise SetupError("Подключение роли магазина не прошло. Проверьте POSTGRES_PASSWORD и порт. "
-                         "Существующий пароль не сбрасывался.") from None
+    except Exception as exc:
+        raise connection_error(exc) from None
 
 
-async def prepare_postgres(admin: URL, target: PostgresTarget):
-    """Create only missing objects, verify existing ones, and never drop/reset.
-    CREATE DATABASE requires an autocommit connection. If creation is partly
-    successful, rerunning the command safely resumes using the same password.
+class PostgresProvisioner:
+    """One-time, local infrastructure service. Default is non-destructive.
+
+    Password recovery is explicit, limited to a non-privileged store role,
+    and is allowed only after an actual authentication failure and safety checks.
     """
-    if admin.username == target.user or admin.host != "127.0.0.1" or admin.port != target.port:
-        raise SetupError("Администратор должен отличаться от роли магазина и использовать тот же локальный порт.")
-    result = {"role_created": False, "database_created": False}
-    # These identifiers are constrained to ASCII by PostgresTarget, but are
-    # quoted as well (including names coinciding with reserved words).
-    role = f'"{target.user}"'
-    database = f'"{target.database}"'
-    async with DatabaseAssistant(admin, autocommit=True, transient=True, connect_timeout=5) as assistant:
-        async with assistant.engine.connect() as conn:
-            if not await conn.scalar(text("SELECT rolsuper FROM pg_roles WHERE rolname=current_user")):
-                raise SetupError("Для разовой подготовки требуется администратор PostgreSQL.")
-            if not await conn.scalar(text("SELECT pg_try_advisory_lock(:lock)"), {"lock": SETUP_LOCK}):
-                raise SetupError("Другая инициализация уже выполняется.")
-            # NullPool closes the connection and releases the advisory lock.
-            existing = (await conn.execute(text(
-                "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, "
-                "rolreplication, rolbypassrls, EXISTS(SELECT 1 FROM pg_auth_members m "
-                "WHERE m.member=r.oid) AS has_memberships FROM pg_roles r WHERE rolname=:name"
-            ), {"name": target.user})).mappings().one_or_none()
-            owner = await conn.scalar(text(
-                "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=:name"
-            ), {"name": target.database})
-            if owner is not None and (owner != target.user or existing is None):
-                raise SetupError("База уже принадлежит другой роли. Не изменена.")
-            if existing is not None:
-                if not existing["rolcanlogin"] or any(existing[key] for key in (
-                    "rolsuper", "rolcreatedb", "rolcreaterole", "rolreplication",
-                    "rolbypassrls", "has_memberships"
-                )):
-                    raise SetupError("Существующая роль имеет неподходящие права. Не изменена.")
-                # If only the role exists, check its password before adding a database.
+
+    def __init__(self, admin: URL, target: PostgresTarget, *, reset_store_password: bool = False):
+        if (admin.username == target.user or admin.host != "127.0.0.1"
+                or admin.port != target.port):
+            raise SetupError("Администратор должен отличаться от роли магазина и использовать тот же локальный порт.")
+        self.admin = admin
+        self.target = target
+        self.allow_reset = reset_store_password
+        self.password_reset = False
+        # Identifiers validated by PostgresTarget and quoted here.
+        self.role = f'"{target.user}"'
+        self.database = f'"{target.database}"'
+
+    async def reset_password(self, conn, owner: str | None):
+        target = self.target
+        if await conn.scalar(text(
+            "SELECT EXISTS(SELECT 1 FROM pg_database "
+            "WHERE pg_get_userbyid(datdba)=:name AND datname<>:database)"
+        ), {"name": target.user, "database": target.database}):
+            raise SetupError("Роль владеет другой базой. Пароль не изменён.")
+        if await conn.scalar(text(
+            "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE usename=:name)"
+        ), {"name": target.user}):
+            raise SetupError("У роли магазина есть активные подключения. Остановите приложения; пароль не изменён.")
+        if owner is not None:
+            # Authentication of the store role has failed. Verify emptiness
+            # with a separate, temporary superuser connection before altering it.
+            async with DatabaseAssistant(self.admin.set(database=target.database),
+                                         transient=True, connect_timeout=5) as assistant:
+                async with assistant.engine.connect() as check:
+                    await verify_empty_database(check)
+        verifier = scram_verifier(target.password)
+        await conn.exec_driver_sql(f"ALTER ROLE {self.role} PASSWORD '{verifier}'")
+        self.password_reset = True
+
+    async def verify_or_repair(self, conn, url: URL, owner: str | None, *, check_empty: bool):
+        try:
+            await verify_login(url, check_empty=check_empty)
+        except StoreLoginError as exc:
+            if exc.state != "28P01":
+                raise
+            if not self.allow_reset:
+                raise SetupError(
+                    f"{exc} Пароль не изменён. Если это отдельная пустая база Антарса, "
+                    "повторите db-init с --reset-store-password для установки POSTGRES_PASSWORD из .env."
+                ) from None
+            if self.password_reset:
+                raise SetupError(f"{exc} Пароль уже установлен из .env, но проверка не прошла.") from None
+            await self.reset_password(conn, owner)
+            try:
+                await verify_login(url, check_empty=check_empty)
+            except StoreLoginError as retry:
+                raise SetupError(
+                    f"{retry} Пароль роли был обновлён из .env; DATABASE_URL не переключён."
+                ) from None
+
+    async def prepare(self):
+        target = self.target
+        result = {"role_created": False, "database_created": False}
+        # CREATE DATABASE cannot run inside a transaction. NullPool ensures
+        # the session lock and privileged connection are released on exit.
+        async with DatabaseAssistant(self.admin, autocommit=True, transient=True, connect_timeout=5) as assistant:
+            async with assistant.engine.connect() as conn:
+                if not await conn.scalar(text("SELECT rolsuper FROM pg_roles WHERE rolname=current_user")):
+                    raise SetupError("Для разовой подготовки требуется администратор PostgreSQL.")
+                if not await conn.scalar(text("SELECT pg_try_advisory_lock(:lock)"), {"lock": SETUP_LOCK}):
+                    raise SetupError("Другая инициализация уже выполняется.")
+                existing = (await conn.execute(text(
+                    "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, "
+                    "rolreplication, rolbypassrls, EXISTS(SELECT 1 FROM pg_auth_members m "
+                    "WHERE m.member=r.oid) AS has_memberships FROM pg_roles r WHERE rolname=:name"
+                ), {"name": target.user})).mappings().one_or_none()
+                owner = await conn.scalar(text(
+                    "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=:name"
+                ), {"name": target.database})
+                if owner is not None and (owner != target.user or existing is None):
+                    raise SetupError("База уже принадлежит другой роли. Не изменена.")
+                if existing is not None:
+                    if not existing["rolcanlogin"] or any(existing[key] for key in (
+                        "rolsuper", "rolcreatedb", "rolcreaterole", "rolreplication",
+                        "rolbypassrls", "has_memberships"
+                    )):
+                        raise SetupError("Существующая роль имеет неподходящие права. Не изменена.")
+                    if owner is None:
+                        await self.verify_or_repair(conn, target.url().set(database="postgres"),
+                                                    owner, check_empty=False)
+                else:
+                    verifier = scram_verifier(target.password)
+                    await conn.exec_driver_sql(
+                        f"CREATE ROLE {self.role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                        f"NOREPLICATION NOBYPASSRLS PASSWORD '{verifier}'"
+                    )
+                    result["role_created"] = True
                 if owner is None:
-                    await verify_login(target.url().set(database="postgres"))
-            else:
-                verifier = scram_verifier(target.password)
-                await conn.exec_driver_sql(
-                    f"CREATE ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
-                    f"NOREPLICATION NOBYPASSRLS PASSWORD '{verifier}'"
-                )
-                result["role_created"] = True
-            if owner is None:
-                await conn.exec_driver_sql(f"CREATE DATABASE {database} OWNER {role} TEMPLATE template0")
-                result["database_created"] = True
-                await conn.exec_driver_sql(f"REVOKE CONNECT ON DATABASE {database} FROM PUBLIC")
-            await verify_login(target.url(), check_empty=True)
-            if not result["database_created"]:
-                # Only a verified empty, correctly owned database is prepared.
-                await conn.exec_driver_sql(f"REVOKE CONNECT ON DATABASE {database} FROM PUBLIC")
-    return result
+                    await conn.exec_driver_sql(f"CREATE DATABASE {self.database} OWNER {self.role} TEMPLATE template0")
+                    result["database_created"] = True
+                    await conn.exec_driver_sql(f"REVOKE CONNECT ON DATABASE {self.database} FROM PUBLIC")
+                await self.verify_or_repair(conn, target.url(), target.user, check_empty=True)
+                if not result["database_created"]:
+                    await conn.exec_driver_sql(f"REVOKE CONNECT ON DATABASE {self.database} FROM PUBLIC")
+        if self.password_reset:
+            result["password_reset"] = True
+        return result
+
+
+async def prepare_postgres(admin: URL, target: PostgresTarget, *, reset_store_password: bool = False):
+    return await PostgresProvisioner(admin, target, reset_store_password=reset_store_password).prepare()
 
 
 def update_env(path: Path, before: bytes, values: dict[str, str]):
@@ -216,7 +325,7 @@ def update_env(path: Path, before: bytes, values: dict[str, str]):
             temporary.unlink(missing_ok=True)
 
 
-def run(port: int | None, username: str | None, ask_password: bool):
+def run(port: int | None, username: str | None, ask_password: bool, reset_store_password: bool = False):
     try:
         path = ROOT / ".env"
         if path.is_symlink():
@@ -227,8 +336,11 @@ def run(port: int | None, username: str | None, ask_password: bool):
         values = dotenv_values(path)
         target = read_target(values, port)
         admin = admin_url(values, target, username, ask_password)
-        result = asyncio.run(prepare_postgres(admin, target))
+        print(f"PostgreSQL: роль {target.user}, база {target.database}, порт {target.port}.", flush=True)
+        result = asyncio.run(prepare_postgres(admin, target, reset_store_password=reset_store_password))
         update_env(path, before, target.env_values())
+        if result.get("password_reset"):
+            print("Пароль роли магазина обновлён из .env; административный пароль не изменён.")
         print(f"Роль {target.user}: {'создана' if result['role_created'] else 'проверена'}.")
         print(f"База {target.database}: {'создана' if result['database_created'] else 'проверена'}; подключение OK.")
         print(f".env: порт {target.port}, имя роли и базы настроены. DATABASE_URL не изменён.")

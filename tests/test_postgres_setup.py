@@ -95,7 +95,11 @@ def test_scram_verifier_uses_salted_credentials():
 
 
 class FakeConnection:
-    def __init__(self, *, role=None, owner=None, admin=True):
+    def __init__(self, *, role=None, owner=None, admin=True, other_database=False,
+                 connections=False, nonempty=False):
+        self.other_database = other_database
+        self.connections = connections
+        self.nonempty = nonempty
         self.role = role
         self.owner = owner
         self.admin = admin
@@ -107,6 +111,12 @@ class FakeConnection:
             return self.admin
         if "pg_try_advisory_lock" in sql:
             return True
+        if "datname<>:database" in sql:
+            return self.other_database
+        if "pg_stat_activity" in sql:
+            return self.connections
+        if "pg_catalog.pg_class" in sql:
+            return self.nonempty
         if "pg_database" in sql:
             return self.owner
         raise AssertionError(sql)
@@ -207,7 +217,7 @@ def test_cli_updates_config_only_after_verification(tmp_path, monkeypatch):
     before = path.read_bytes()
     monkeypatch.setattr(setup, "ROOT", tmp_path)
 
-    async def fail(admin, config):
+    async def fail(admin, config, **kwargs):
         assert config.port == 5432
         raise setup.SetupError("verification failed")
 
@@ -216,7 +226,7 @@ def test_cli_updates_config_only_after_verification(tmp_path, monkeypatch):
         setup.run(5432, "shop_admin", False)
     assert path.read_bytes() == before
 
-    async def succeed(admin, config):
+    async def succeed(admin, config, **kwargs):
         assert admin.username == "shop_admin"
         assert config.port == 5432
         return {"role_created": True, "database_created": True}
@@ -248,6 +258,96 @@ def test_existing_role_wrong_password_or_nonempty_database_untouched(monkeypatch
     assert not conn.commands
 
 
+def test_error_diagnostics_do_not_reveal_secrets():
+    import asyncpg
+    from sqlalchemy.exc import DBAPIError
+
+    original = asyncpg.InvalidPasswordError("private-password-in-message")
+    wrapped = DBAPIError("PRIVATE SQL", {"password": PASSWORD}, original)
+    error = setup.connection_error(wrapped)
+    assert error.state == "28P01"
+    assert "пароль" in str(error) and "28P01" in str(error)
+    assert "private-password-in-message" not in str(error)
+    assert "PRIVATE SQL" not in str(error) and PASSWORD not in str(error)
+
+
+def stub_repair(monkeypatch, conn, *, error_code="28P01", fail_again=False):
+    logins = []
+
+    @asynccontextmanager
+    async def connection():
+        yield conn
+
+    class Assistant:
+        def __init__(self, url, **kwargs):
+            assert url.username == "shop_admin"
+            assert url.database in ("postgres", "antars")
+
+        @property
+        def engine(self):
+            return self
+
+        def connect(self):
+            return connection()
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            pass
+
+    async def login(url, check_empty=False):
+        logins.append((url.database, check_empty))
+        if len(logins) == 1 or fail_again:
+            raise setup.StoreLoginError(error_code, "TestError")
+
+    monkeypatch.setattr(setup, "DatabaseAssistant", Assistant)
+    monkeypatch.setattr(setup, "verify_login", login)
+    return logins
+
+
+def test_bad_password_without_explicit_repair_is_non_destructive(monkeypatch):
+    conn = FakeConnection(role=safe_role(), owner="antars")
+    stub_repair(monkeypatch, conn)
+    with pytest.raises(setup.SetupError, match="--reset-store-password"):
+        asyncio.run(setup.prepare_postgres(administrator(), target()))
+    assert not conn.commands
+
+
+@pytest.mark.parametrize("owner", [None, "antars"])
+def test_explicit_repair_only_changes_store_password(monkeypatch, owner):
+    conn = FakeConnection(role=safe_role(), owner=owner)
+    logins = stub_repair(monkeypatch, conn)
+    result = asyncio.run(setup.prepare_postgres(administrator(), target(), reset_store_password=True))
+    assert result["password_reset"]
+    assert conn.commands[0].startswith("ALTER ROLE \"antars\" PASSWORD 'SCRAM-SHA-256")
+    assert all(PASSWORD not in command and "shop_admin" not in command for command in conn.commands)
+    assert ("antars", True) in logins
+
+
+@pytest.mark.parametrize("options, code", [
+    ({"other_database": True}, "28P01"),
+    ({"connections": True}, "28P01"),
+    ({"nonempty": True}, "28P01"),
+    ({}, "42501"),
+    ({}, "28000"),
+])
+def test_repair_refuses_nonempty_other_database_active_or_other_errors(monkeypatch, options, code):
+    conn = FakeConnection(role=safe_role(), owner="antars", **options)
+    stub_repair(monkeypatch, conn, error_code=code)
+    with pytest.raises(setup.SetupError):
+        asyncio.run(setup.prepare_postgres(administrator(), target(), reset_store_password=True))
+    assert not conn.commands
+
+
+def test_failed_retry_reports_password_changed(monkeypatch):
+    conn = FakeConnection(role=safe_role(), owner="antars")
+    stub_repair(monkeypatch, conn, fail_again=True)
+    with pytest.raises(setup.SetupError, match="Пароль роли был обновлён"):
+        asyncio.run(setup.prepare_postgres(administrator(), target(), reset_store_password=True))
+    assert len(conn.commands) == 1
+
+
 @pytest.mark.skipif(not os.getenv("ANTARS_TEST_POSTGRES_URL"), reason="requires real local PostgreSQL")
 def test_live_postgres_role_and_database():
     """Only creates/deletes a unique test role and database on a local test instance."""
@@ -265,6 +365,14 @@ def test_live_postgres_role_and_database():
                 try:
                     assert (await setup.prepare_postgres(admin, config))["database_created"]
                     assert not (await setup.prepare_postgres(admin, config))["role_created"]
+                    changed = config.model_copy(update={"password": SecretStr("bC" * 24)})
+                    with pytest.raises(setup.SetupError, match="--reset-store-password"):
+                        await setup.prepare_postgres(admin, changed)
+                    repaired = await setup.prepare_postgres(admin, changed, reset_store_password=True)
+                    assert repaired["password_reset"]
+                    with pytest.raises(setup.StoreLoginError, match="28P01"):
+                        await setup.verify_login(config.url())
+                    config = changed
                     async with DatabaseAssistant(config.url(), transient=True) as store:
                         async with store.engine.begin() as dest:
                             await dest.execute(text("CREATE TABLE test_row (id INTEGER PRIMARY KEY)"))
