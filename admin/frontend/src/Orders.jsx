@@ -37,6 +37,25 @@ export default function Orders({ request, run, busy, currency }) {
     {rows.map(o => <details key={o.id}>
       <summary>№{o.id} · {new Date(o.created*1000).toLocaleString('ru-RU')} · {o.customer} · {money(o.total)} · {names[o.status]}</summary>
       <p>{o.phone} · {o.method === 'delivery' ? 'Доставка — ' + o.address : 'Самовывоз'}</p>
+      <p>Товары {money(o.subtotal)}{o.promo_discount>0 && ' · Промокод '+o.promo_code+' −'+money(o.promo_discount)}
+        {' · Доставка '+(o.delivery_fee===null?'по согласованию':money(o.delivery_fee))}</p>
+      {o.method === 'delivery' && ['ready','completed'].includes(o.status) && <form className="commerce-form" key={o.version} onSubmit={e=>{
+        e.preventDefault()
+        const f=Object.fromEntries(new FormData(e.currentTarget))
+        run(async()=>{
+          const result=await request('orders/'+o.id+'/tracking','PATCH',{...f,version:o.version})
+          setRows(prev=>prev.map(r=>r.id===o.id?result:r))
+        })
+      }}>
+        <div className="commerce-row">
+          <label>Служба доставки<input name="carrier" maxLength={90} defaultValue={o.carrier}/></label>
+          <label>Трек-номер<input name="tracking_number" maxLength={120} defaultValue={o.tracking_number}/></label>
+          <label>Отправление<select name="shipment_status" defaultValue={o.shipment_status}>
+            <option value="">Не отправлен</option><option value="in_transit">В пути</option><option value="delivered">Доставлен</option>
+          </select></label>
+        </div>
+        <button disabled={busy}>Сохранить трек-номер</button>
+      </form>}
       {o.comment && <p>{o.comment}</p>}
       {o.lines.map((l,i) => <p key={i}><b>{l.sku} · {l.name}</b> {[l.size,l.height,l.color].filter(Boolean).join(' / ')}
         {' · '}{l.quantity} × {money(l.price)} = {money(l.price*l.quantity)}</p>)}

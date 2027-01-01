@@ -1,4 +1,5 @@
 import Orders from './Orders'
+import Commerce from './Commerce'
 import { PriceFields, kopecks, discounted } from './PriceFields'
 import { Inventory, inventory } from './Inventory'
 import { Sections, Assignment, Gallery } from './Catalog'
@@ -158,10 +159,13 @@ function App() {
           }}>Категории и профессии</button>
           <button disabled={busy} className={manage === 'orders' ? '' : 'link'}
             onClick={() => { setManage('orders'); setGallery(null); setError('') }}>Заказы</button>
+          <button disabled={busy} className={manage === 'commerce' ? '' : 'link'}
+            onClick={()=>{setManage('commerce');setGallery(null);setError('')}}>Доставка и промокоды</button>
         </div>
       </section>
       {!edit && warning}
-      {manage === 'orders' ? <Orders request={request} run={run} busy={busy} currency={currency}/> :
+      {manage === 'commerce' ? <Commerce request={request} run={run} busy={busy}/> :
+        manage === 'orders' ? <Orders request={request} run={run} busy={busy} currency={currency}/> :
         manage ? <Sections rows={sections} refresh={refresh} request={request} run={run} busy={busy}/> :
         gallery ? <Gallery item={items.find(p => p.id === gallery)} run={run} request={request} busy={busy}
           update={item => setItems(prev => prev.map(p => p.id === item.id ? item : p))}/> :

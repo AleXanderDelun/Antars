@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
 
 from core.broker import enqueue
+from core.crud import commerce
 from core.models import Order, Product, CustomerOrder
 
 NEXT = {
@@ -48,21 +49,48 @@ async def by_key(db, key):
 
 
 def receipt(order, data):
-    fields = ("customer", "phone", "method", "address", "comment")
+    fields = ("customer", "phone", "method", "address", "comment", "promo_code")
     if any(getattr(order, k) != getattr(data, k) for k in fields) or [
         {k: line[k] for k in ("product_id", "variant", "quantity", "price")}
         for line in order.lines
     ] != [line.model_dump() for line in data.lines]:
         conflict("Номер запроса уже использован")
-    return {"number": order.id, "total": order.total, "status": order.status}
+    if data.expected_total is not None and (data.expected_total != order.total or
+                                            data.expected_delivery != order.delivery_fee):
+        conflict("Сумма заказа изменилась")
+    return {"number": order.id, "status": order.status, **commerce.totals(order)}
+
+
+async def existing_receipt(db, order, data, customer_id):
+    owner = await commerce.owner(db, order.id)
+    if owner is not None and owner != customer_id:
+        conflict("Номер запроса уже использован")
+    return receipt(order, data)
+
+
+async def quote(db, data):
+    items = await inventory(db, {line.product_id for line in data.lines})
+    subtotal = 0
+    for line in data.lines:
+        item = items.get(line.product_id)
+        if not item or item.archived or not item.published or item.selling_price != line.price:
+            conflict("Товар или цена изменились. Обновите корзину.")
+        if any(row.stock - row.reserved < line.quantity for row in targets(item, line.variant)):
+            conflict("Недостаточно товара на складе")
+        subtotal += item.selling_price * line.quantity
+    # Several variants of the same product also share its overall stock.
+    for item in items.values():
+        if sum(l.quantity for l in data.lines if l.product_id == item.id) > item.stock - item.reserved:
+            conflict("Недостаточно товара на складе")
+    return await commerce.estimate(db, subtotal, data.method, data.promo_code)
 
 
 async def place(db, data, customer_id=None):
     existing = await by_key(db, data.request_key)
     if existing:
-        return receipt(existing, data)
+        return await existing_receipt(db, existing, data, customer_id)
     # Insert first so SQLite serializes writers before they read stock.
-    order = Order(version=1, **data.model_dump(exclude={"lines"}), lines=[], total=0,
+    order = Order(version=1, **data.model_dump(exclude={"lines", "expected_total", "expected_delivery"}), lines=[], total=0,
                   status="new", created=int(time()))
     db.add(order)
     await flush(db)
@@ -86,6 +114,12 @@ async def place(db, data, customer_id=None):
                              size=getattr(option, "size", ""), height=getattr(option, "height", ""),
                              color=getattr(option, "color", "")))
         order.total += item.selling_price * line.quantity
+    quote = await commerce.estimate(db, order.total, data.method, data.promo_code, lock=True)
+    if data.expected_total is not None and (data.expected_total != quote["total"] or
+                                            data.expected_delivery != quote["delivery_fee"]):
+        conflict("Стоимость изменилась. Пересчитайте заказ.")
+    for key, value in quote.items():
+        setattr(order, key, value)
     order.lines = snapshot
     if customer_id:
         enqueue(db, "order.new", customer_id, order.id)
@@ -99,6 +133,10 @@ async def transition(db, number, status, version):
         raise HTTPException(404, "Заказ не найден")
     if order.version != version or status not in NEXT[order.status]:
         conflict()
+    if status == "cancelled" and order.shipment_status in ("in_transit", "delivered"):
+        conflict("Заказ уже отправлен. Сначала согласуйте возврат.")
+    if status == "completed" and order.shipment_status == "in_transit":
+        conflict("Сначала отметьте получение отправления")
     order.status = status
     order.version += 1
     await flush(db)

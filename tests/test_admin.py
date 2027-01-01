@@ -541,3 +541,78 @@ def test_order_events(client, buyer):
     assert asyncio.run(events()) == [
         ("customer.registered", None), ("order.cancelled", number), ("order.new", number)]
     attempts.clear()
+
+
+def test_checkout_pricing(client, buyer):
+    login(client)
+    client.post("/api/products", json={**ITEM, "published": True})
+    product = buyer.get("/api/catalog").json()["products"][0]
+    settings = dict(pickup_enabled=True, delivery_enabled=True, delivery_fee=25000,
+                    free_from=250000, pickup_details="Склад", delivery_details="Курьер")
+    path = "/api/commerce"
+    assert client.put(path + "/delivery", json=settings).is_success
+    promo = dict(percent=10, minimum=100000, enabled=True, expires=None)
+    assert client.put(path + "/promos/SAVE10", json=promo).is_success
+    assert buyer.get("/api/orders/methods").json() == settings
+    data = {**checkout_body(product, 2), "method": "delivery", "address": "Москва, дом 1", "promo_code": "save10"}
+    quote = {k: data[k] for k in ("method", "promo_code", "lines")}
+    estimate = buyer.post("/api/orders/quote", json=quote).json()
+    assert estimate == {"subtotal": 319800, "promo_discount": 31980, "delivery_fee": 0, "total": 287820}
+    assert buyer.post("/api/orders/quote", json={**quote, "promo_code": "wrong"}).status_code == 422
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 5
+    # A changed tariff cannot silently change the confirmed amount.
+    assert client.put(path + "/delivery", json={**settings, "free_from": 300000}).is_success
+    data.update(expected_total=estimate["total"], expected_delivery=estimate["delivery_fee"])
+    assert buyer.post("/api/orders", json=data).status_code == 409
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 5
+    estimate = buyer.post("/api/orders/quote", json=quote).json()
+    assert estimate["delivery_fee"] == 25000 and estimate["total"] == 312820
+    data.update(expected_total=estimate["total"], expected_delivery=estimate["delivery_fee"])
+    result = buyer.post("/api/orders", json=data)
+    assert result.status_code == 201
+    assert result.json()["promo_code"] == "SAVE10" and result.json()["total"] == estimate["total"]
+    assert client.put(path + "/promos/SAVE10", json={**promo, "enabled": False}).is_success
+    assert buyer.post("/api/orders", json=data).json() == result.json()
+    assert buyer.post("/api/orders/quote", json=quote).status_code == 422
+    assert client.put(path + "/delivery", json={**settings, "delivery_enabled": False}).is_success
+    assert buyer.post("/api/orders/quote", json={**quote, "promo_code": ""}).status_code == 409
+
+
+def test_checkout_tracking_and_cancel(client, buyer):
+    from store.routers.account import attempts
+    attempts.clear()
+    login(client)
+    client.post("/api/products", json={**ITEM, "published": True})
+    product = buyer.get("/api/catalog").json()["products"][0]
+
+    def register(email):
+        token = buyer.post("/api/account/register", json={"email": email, "password": "test-checkout-password"}).json()["token"]
+        return {"Authorization": "Bearer " + token}
+
+    user = register("buyer@example.org")
+    other = register("other@example.org")
+    data = {**checkout_body(product), "method": "delivery", "address": "Москва, дом 1"}
+    first = buyer.post("/api/orders", headers=user, json=data).json()["number"]
+    cancel = f"/api/account/orders/{first}/cancel"
+    assert buyer.post(cancel, headers=other, json={"version": 1}).status_code == 404
+    assert buyer.post("/api/orders", headers=other, json=data).status_code == 409
+    assert buyer.post(cancel, headers=user, json={"version": 2}).status_code == 409
+    assert buyer.post(cancel, headers=user, json={"version": 1}).is_success
+    assert buyer.get("/api/catalog").json()["products"][0]["stock"] == 5
+    data = {**checkout_body(product), "method": "delivery", "address": "Москва, дом 1"}
+    number = buyer.post("/api/orders", headers=user, json=data).json()["number"]
+    path = f"/api/orders/{number}"
+    track = dict(version=1, carrier="Тестовая служба", tracking_number="ABC-1", shipment_status="in_transit")
+    assert client.patch(path + "/tracking", json=track).status_code == 409
+    for version, status in enumerate(["confirmed", "ready"], 1):
+        assert client.patch(path, json={"version": version, "status": status}).is_success
+    assert buyer.post(f"/api/account/orders/{number}/cancel", headers=user, json={"version": 3}).status_code == 409
+    assert client.patch(path + "/tracking", json={**track, "version": 3}).is_success
+    history = buyer.get("/api/account/orders", headers=user).json()
+    assert history[0]["tracking_number"] == "ABC-1" and history[0]["shipment_status"] == "in_transit"
+    assert buyer.get("/api/account/orders", headers=other).json() == []
+    assert client.patch(path, json={"version": 4, "status": "cancelled"}).status_code == 409
+    assert client.patch(path, json={"version": 4, "status": "completed"}).status_code == 409
+    assert client.patch(path + "/tracking", json={**track,"version":4,"shipment_status":"delivered"}).is_success
+    assert client.patch(path, json={"version":5,"status":"completed"}).is_success
+    attempts.clear()

@@ -8,21 +8,38 @@ const statuses = {new:'Новый',confirmed:'Подтверждён',ready:'Г�
 function History() {
   const [orders,setOrders]=useState(null)
   const [failed,setFailed]=useState(false)
+  const [error,setError]=useState('')
+  const [busy,setBusy]=useState(false)
+  async function cancel(order) {
+    if (!confirm('Отменить заказ №'+order.number+'?')) return
+    setBusy(true);setError('')
+    try {
+      await api('/orders/'+order.number+'/cancel','POST',{version:order.version})
+      await load()
+    } catch(e) {setError(e.message)}
+    finally {setBusy(false)}
+  }
   function load() {
     setFailed(false)
-    api('/orders').then(setOrders).catch(()=>setFailed(true))
+    return api('/orders').then(setOrders).catch(()=>setFailed(true))
   }
   useEffect(()=>{load()},[])
   return <section><h3>Мои заказы</h3>
     <button className="text-action" onClick={load}>Обновить статусы</button>
+    {error && <p role="alert">{error}</p>}
     {failed ? <p role="alert">Не удалось загрузить заказы</p> : !orders ? <p>Загрузка…</p> :
       orders.length===0 ? <p>Здесь появятся заказы, оформленные после входа.</p> :
       orders.map(o=><details key={o.number}>
         <summary>№ {o.number} · {new Date(o.created*1000).toLocaleDateString('ru-RU')} · {money(o.total)}
           <b>{statuses[o.status]}</b></summary>
         <p>{o.method==='delivery' ? o.address : 'Самовывоз'}</p>
+        <p>Товары {money(o.subtotal)}{o.promo_discount>0 && ' · Промокод −'+money(o.promo_discount)}
+          {' · Доставка '+(o.delivery_fee===null?'по согласованию':money(o.delivery_fee))}</p>
+        {o.tracking_number && <p><b>{o.carrier}</b> · Трек-номер {o.tracking_number}
+          {' · '+({in_transit:'В пути',delivered:'Доставлен'}[o.shipment_status] || 'Подготовка отправления')}</p>}
         {o.lines.map((l,i)=><p key={i}>{[l.name,l.color,l.size,l.height].filter(Boolean).join(' · ')}
           {' — '}{l.quantity} шт. × {money(l.price)}</p>)}
+        {['new','confirmed'].includes(o.status) && <button className="text-action" disabled={busy} onClick={()=>cancel(o)}>Отменить заказ</button>}
       </details>)}
   </section>
 }

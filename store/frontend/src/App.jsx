@@ -228,7 +228,7 @@ export default function App() {
             value={filters} update={value => setSelection({scope,value})} count={visible.length}/>}
           {basket && receipt && <div className="receipt" role="status">
             <h2>Заказ №{receipt.number} принят</h2>
-            <p>За товары {money(receipt.total)}. Менеджер свяжется с вами для подтверждения.</p>
+            <p>{receipt.delivery_fee===null?'За товары':'Сумма заказа'} {money(receipt.total)}. {receipt.delivery_fee===null && 'Стоимость доставки согласуется отдельно. '}Менеджер свяжется с вами для подтверждения.</p>
             <a href="#home">Продолжить покупки →</a>
           </div>}
           <div className="grid">{visible.map(p => <ProductCard key={basket ? 'cart-' + p.line : p.id}

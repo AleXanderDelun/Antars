@@ -257,3 +257,7 @@ article .favorite { position:absolute; top:8px; right:8px }
 .address button { font-size:24px; padding:8px }
 .sync-error { text-align:center; color:#9c3000 }
 @media(max-width:720px) { .account { grid-template-columns:minmax(0,1fr) } }
+.checkout-totals { border-top:1px solid #ddd; padding-top:12px }
+.checkout-totals div { display:flex; justify-content:space-between; gap:12px; padding:6px 0 }
+.checkout-totals dd { text-align:right; margin:0 }
+.checkout button[type=button] { margin:5px 5px 5px 0 }

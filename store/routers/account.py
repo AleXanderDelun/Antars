@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.broker import enqueue
+from core.crud import orders, commerce
 from core.database import get_session
 from core.models import Customer, CustomerOrder, CustomerSession, Order
 
@@ -178,5 +179,20 @@ async def history(db: DB, auth: Auth = None):
     user = await identify(db, auth)
     rows = await db.scalars(select(Order).join(CustomerOrder).where(
         CustomerOrder.customer_id == user.id).order_by(Order.id.desc()))
-    return [dict(number=o.id, created=o.created, status=o.status, total=o.total,
+    return [dict(number=o.id, created=o.created, status=o.status, **commerce.totals(o), **commerce.shipment(o), version=o.version,
                  lines=o.lines, method=o.method, address=o.address) for o in rows]
+
+class Cancel(Payload):
+    version: int = Field(ge=1)
+
+
+@router.post("/orders/{number}/cancel")
+async def cancel(number: int, data: Cancel, db: DB, auth: Auth = None):
+    user = await identify(db, auth)
+    if await commerce.owner(db, number) != user.id:
+        raise HTTPException(404, "Заказ не найден")
+    order = await db.get(Order, number, with_for_update=True)
+    if order.status not in ("new", "confirmed"):
+        orders.conflict("Отменить заказ можно до сборки. Обратитесь к менеджеру.")
+    await orders.transition(db, number, "cancelled", data.version)
+    return {"status": "cancelled"}
